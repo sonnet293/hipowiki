@@ -1,0 +1,66 @@
+rules_version = '2';
+
+// 위키 Firestore 규칙
+//  - 읽기: 누구나
+//  - 쓰기: 아래 UID 계정만 (js/config.js 의 ADMIN_UIDS 와 같게 유지)
+//  - 저장할 때마다 rev(판 번호)가 정확히 1씩 올라가야 하고, 같은 트랜잭션에서 revisions/{rev} 기록도 함께 저장해야 함
+//  - 역사(revisions)는 추가만 가능, 수정/삭제 불가
+//  - 문서 삭제 = deleted: true 인 새 판을 저장 (역사가 남고 다시 만들 수 있음)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 로그인했고, 관리자 UID 목록에 있는 계정인가
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.uid in ['UE9UmNcWGYbgr11uSTi4S4uPCi82'];
+    }
+
+    // 저장하려는 문서의 필드가 정해진 모양인가 (다른 필드 금지, 타입·길이 확인, 작성자·시각 위조 방지)
+    function validDoc() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['title', 'content', 'rev', 'summary', 'length', 'deleted', 'updatedBy', 'updatedAt'])
+        && d.keys().hasAll(['title', 'content', 'rev', 'summary', 'length', 'deleted', 'updatedBy', 'updatedAt'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 255
+        && d.content is string && d.content.size() <= 900000
+        && d.summary is string && d.summary.size() <= 200
+        && d.length is int && d.length >= 0
+        && d.rev is int
+        && d.deleted is bool
+        && d.updatedBy == request.auth.uid
+        && d.updatedAt == request.time;
+    }
+
+    match /docs/{docId} {
+      allow read: if true;
+
+      // 새 문서는 1판부터
+      allow create: if isAdmin() && validDoc()
+        && request.resource.data.rev == 1;
+
+      // 수정은 제목 그대로, 판 번호 +1
+      allow update: if isAdmin() && validDoc()
+        && request.resource.data.title == resource.data.title
+        && request.resource.data.rev == resource.data.rev + 1;
+
+      // 실제 삭제는 막음 (삭제는 deleted: true 판으로 처리)
+      allow delete: if false;
+
+      match /revisions/{revId} {
+        allow read: if true;
+        // 문서 본체와 같은 판 번호·같은 내용으로, 같은 트랜잭션에서만 추가 가능
+        allow create: if isAdmin()
+          && request.resource.data.rev is int
+          && revId == string(request.resource.data.rev)
+          && request.resource.data.updatedBy == request.auth.uid
+          && getAfter(/databases/$(database)/documents/docs/$(docId)).data.rev == request.resource.data.rev
+          && getAfter(/databases/$(database)/documents/docs/$(docId)).data.content == request.resource.data.content;
+        allow update, delete: if false;
+      }
+    }
+
+    // 그 밖의 경로는 전부 닫음
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
