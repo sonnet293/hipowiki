@@ -56,6 +56,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
 
   async function newPage(viewport = { width: 1440, height: 900 }, opts = {}) {
     const ctx = await browser.newContext({ viewport, locale: 'ko-KR', ...opts });
+    ctx.setDefaultTimeout(10000);
     await ctx.addInitScript((m) => { window.__WIKI_MOCK__ = m; }, MOCK);
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
@@ -367,7 +368,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     await page.click('[data-act=star]');
     assert((await page.textContent('.star-count')).trim() === '0', 'count 0');
   });
-  await test('없는 문서 링크는 빨간색, 외부 링크는 초록색', async () => {
+  await test('없는 문서 링크는 빨간색, 주소만 쓴 외부 링크는 초록색, 글씨 링크는 파란색', async () => {
     await page.waitForTimeout(200);
     const red = await page.locator('a[data-title="없는 문서"]').evaluate((a) => getComputedStyle(a).color);
     const green = await page.locator('a.wiki-link-external').first().evaluate((a) => getComputedStyle(a).color);
@@ -375,6 +376,8 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     assert(red === 'rgb(255, 0, 0)', 'red ' + red);
     assert(green === 'rgb(0, 153, 0)', 'green ' + green);
     assert(blue === 'rgb(2, 117, 216)', 'blue ' + blue);
+    const text = await page.locator('a.wiki-link-text').first().evaluate((a) => getComputedStyle(a).color);
+    assert(text === 'rgb(2, 117, 216)', 'text ' + text);
   });
   await test('맨 아래/맨 위/목차 플로팅 버튼', async () => {
     await page.click('.float-btns [data-act=bottom]');
@@ -522,7 +525,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
   await test('편집 미리보기: 틀 그림 표시 + [펼치기·접기] 동작 + 직업 목록', async () => {
     await page.click('[data-testid=preview-tab]');
     await page.waitForFunction(() => document.querySelectorAll('.edit-preview img[src="img/mafia42-logo.webp"]').length === 2, null, { timeout: 3000 });
-    await page.waitForFunction(() => [...document.querySelectorAll('.edit-preview img[src="img/mafia42-logo.webp"]')].every((i) => i.classList.contains('loaded')), null, { timeout: 3000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('.edit-preview img[src="img/mafia42-logo.webp"]')].every((i) => i.classList.contains('loaded') && getComputedStyle(i).opacity === '1'), null, { timeout: 3000 });
     const op = await page.$$eval('.edit-preview img[src="img/mafia42-logo.webp"]', (e) => e.map((i) => getComputedStyle(i).opacity).join());
     assert(op === '1,1', 'logo opacity ' + op);
     await page.locator('.edit-preview .wiki-folding-title').nth(1).click();
@@ -578,6 +581,70 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     const box = await page.locator('.color-menu').boundingBox();
     assert(box.x >= 0 && box.x + box.width <= 390, 'mobile menu ' + JSON.stringify(box));
     await page.screenshot({ path: path.join(OUT, 'mine-color-m.png') });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.keyboard.press('Escape');
+    await ta.evaluate((t, v) => { t.value = v; t.dispatchEvent(new Event('input')); }, old);
+  });
+  await test('링크 버튼: 주소 / 문서 / 수정 / 지우기 / 색 글자 / 틀 안', async () => {
+    const ta = page.locator('.edit-area');
+    const old = await ta.inputValue();
+    const set = (v, sel) => ta.evaluate((t, [v, sel]) => { t.value = v; const at = v.indexOf(sel); t.focus(); t.setSelectionRange(at, at + sel.length); }, [v, sel]);
+    const open = async () => { await page.click('[data-testid=link-btn]'); await page.waitForFunction(() => document.activeElement?.name === 'target'); };
+    const link = async (to) => { await open(); await page.fill('.link-menu [name=target]', to); await page.keyboard.press('Enter'); return ta.inputValue(); };
+    const eq = (a, b) => assert(a === b, JSON.stringify(a) + ' != ' + JSON.stringify(b));
+    await set('가나다 라마', '나다');
+    eq(await link('https://example.com/a?b=1&c=2,3#x'), '가[[https://example.com/a?b=1&c=2,3#x|나다]] 라마');
+    eq(await link('www.example.com'), '가[[https://www.example.com|나다]] 라마');
+    eq(await link('대문'), '가[[대문|나다]] 라마');
+    await open();
+    eq(await page.inputValue('.link-menu [name=target]'), '대문');
+    await page.click('[data-unlink]');
+    eq(await ta.inputValue(), '가나다 라마');
+    await set('대문 가기', '대문');
+    eq(await link('대문'), '[[대문]] 가기');
+    await set(' * 하나', ' * 하나');
+    eq(await link('대문'), ' * [[대문|하나]]');
+    await set('채널', '채널');
+    eq(await link('https://www.youtube.com/@abc'), '[[https://www.youtube.com/%40abc|채널]]');
+    await set('가\n나', '가\n나');
+    await page.click('[data-testid=link-btn]');
+    assert(!(await page.$('.link-dd.open')), '여러 줄은 열리지 않아야 함');
+    await set('{{{#ff0000 빨강}}}', '빨강');
+    eq(await link('example.com/r'), '[[https://example.com/r|{{{#ff0000 빨강}}}]]');
+    const inc = '[include(틀:추천 옵션\n옵션=\n1순위\n[[파일:img/a.webp]] 기밀 | 공용 강조\n)]\n\n[include(틀:개요\n내용=앞 설명 뒤\n)]\n\n{{{#ff0000 빨강}}}';
+    await set(inc, '기밀');
+    await link('https://example.com/o?a=1,2');
+    for (const [w, to] of [['설명', 'https://example.com/s?a=1,2'], ['빨강', 'https://example.com/r']]) {
+      await ta.evaluate((t, w) => { const at = t.value.indexOf(w); t.setSelectionRange(at, at + w.length); }, w);
+      await link(to);
+    }
+    await page.click('[data-testid=preview-tab]');
+    await page.waitForSelector('.edit-preview a[href="https://example.com/r"]', { timeout: 3000 });
+    const got = await page.$$eval('.edit-preview a[href^="https://example.com"]', (e) => e.map((a) => a.textContent + '=' + a.getAttribute('href')).join(' '));
+    eq(got, '기밀=https://example.com/o?a=1,2 설명=https://example.com/s?a=1,2 빨강=https://example.com/r');
+    const shown = await page.locator('.edit-preview').innerText();
+    assert(shown.includes('1순위') && !/공용|강조|\|/.test(shown), '옵션 표시: ' + shown);
+    await page.screenshot({ path: path.join(OUT, 'mine-link-preview.png') });
+    await page.click('[data-tab=raw]');
+    // 원본 2.1 "듀얼 스킬" 처럼(목차와 제목에 한 번씩 나옴): 글씨 링크는 파란색에 아이콘 없음(제목에서도), 주소만 쓴 링크는 초록색 + 아이콘
+    await set('[목차]\n# 듀얼 스킬\n[[https://example.com/t|글씨]] [[https://example.com/u]] [[대문|문서 글씨]]', '# 듀얼 스킬');
+    eq((await link('https://example.com/h')).split('\n')[1], '# [[https://example.com/h|듀얼 스킬]]');
+    await page.click('[data-testid=preview-tab]');
+    await page.waitForSelector('.edit-preview a[href="https://example.com/h"]', { timeout: 3000 });
+    const looks = await page.$$eval('.edit-preview a[href^="https://example.com/"], .edit-preview a[data-title="대문"]', (els) => els.map((a) => [a.textContent, getComputedStyle(a).color, getComputedStyle(a, '::before').content !== 'none'].join('/')).join(' '));
+    eq(looks, '듀얼 스킬/rgb(2, 117, 216)/false 듀얼 스킬/rgb(2, 117, 216)/false 글씨/rgb(2, 117, 216)/false https://example.com/u/rgb(0, 153, 0)/true 문서 글씨/rgb(2, 117, 216)/false');
+    await page.screenshot({ path: path.join(OUT, 'mine-link-color.png') });
+    await page.click('[data-tab=raw]');
+    await set('마피아42 공식 카페', '공식 카페');
+    await open();
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(OUT, 'mine-link.png') });
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const box = await page.locator('.link-menu').boundingBox();
+      assert(box.x >= 0 && box.x + box.width <= width, 'mobile menu ' + width + JSON.stringify(box));
+      if (width === 390) await page.screenshot({ path: path.join(OUT, 'mine-link-m.png') });
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.keyboard.press('Escape');
     await ta.evaluate((t, v) => { t.value = v; t.dispatchEvent(new Event('input')); }, old);

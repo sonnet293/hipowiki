@@ -27,7 +27,7 @@ const TOOLS = [
   ['color'],
   ['sep'],
   ['heading', '문단 제목', '\n# ', '\n', '문단 제목'],
-  ['link', '링크', '[[', ']]', '문서 이름'],
+  ['link'],
   ['quote', '인용', '\n> ', '\n', '인용문'],
   ['list', '목록', '\n * ', '\n', '항목'],
   ['code', '각주', '[* ', ']', '각주 내용'],
@@ -44,6 +44,14 @@ const colorTool = () => `<div class="dropdown color-dd"><button class="tool-btn"
   <div class="dropdown-menu color-menu"><div class="swatches">${COLORS.map(([c, n]) => `<button type="button" class="swatch" data-color="${c}" title="${n}" aria-label="${n}" style="background:${c}"></button>`).join('')}</div>
     <label class="dropdown-item">직접 고르기 <input type="color" value="#ff0000" aria-label="직접 고르기"></label>
     <button type="button" class="dropdown-item" data-color="">색 지우기</button></div></div>`;
+
+const linkTool = () => `<div class="dropdown link-dd"><button class="tool-btn" type="button" data-toggle aria-expanded="false" title="링크 (Ctrl+K)" data-testid="link-btn">${icons.link}</button>
+  <form class="dropdown-menu link-menu" autocomplete="off">
+    <label>표시할 글자<input class="form-control" name="label" placeholder="비우면 주소가 그대로 보임"></label>
+    <label>주소 또는 문서 이름<input class="form-control" name="target" list="link-docs" placeholder="https://… 또는 문서 이름"></label>
+    <datalist id="link-docs"></datalist>
+    <div class="link-actions"><button type="button" class="btn" data-unlink hidden>링크 지우기</button><button type="submit" class="btn btn-primary">넣기</button></div>
+  </form></div>`;
 
 function render(user) {
   const can = isAdmin(user) && !rawOnly && !rev;
@@ -76,7 +84,7 @@ function render(user) {
       <button class="edit-tab active" data-tab="raw" role="tab">${can ? 'RAW 편집' : 'RAW'}</button>
       <button class="edit-tab" data-tab="preview" role="tab" data-testid="preview-tab">미리보기</button>
     </div>
-    ${can ? `<div class="edit-toolbar">${TOOLS.map((t) => (t[0] === 'sep' ? '<span class="tool-sep"></span>' : t[0] === 'color' ? colorTool() : `<button class="tool-btn" type="button" data-tool="${t[0]}" title="${t[1]}">${icons[t[0]]}${t[0] === 'image' ? '<span>이미지</span>' : ''}</button>`)).join('')}
+    ${can ? `<div class="edit-toolbar">${TOOLS.map((t) => (t[0] === 'sep' ? '<span class="tool-sep"></span>' : t[0] === 'color' ? colorTool() : t[0] === 'link' ? linkTool() : `<button class="tool-btn" type="button" data-tool="${t[0]}" title="${t[1]}">${icons[t[0]]}${t[0] === 'image' ? '<span>이미지</span>' : ''}</button>`)).join('')}
       <span class="tool-sep"></span>
       <div class="dropdown tool-dd"><button class="tool-btn" type="button" data-toggle aria-expanded="false" title="틀 넣기" data-testid="tpl-btn">${icons.file}<span>틀</span>${icons.caret}</button>
         <div class="dropdown-menu tpl-menu"></div></div>
@@ -148,6 +156,14 @@ function insert(ta, before, after = '', placeholder = '') {
   ta.dispatchEvent(new Event('input'));
 }
 
+/** 줄 앞에서 색·링크 밖에 둬야 하는 부분: 틀의 "키=", 목록·제목 기호, 줄 앞 그림 */
+function lineHead(l, inInclude) {
+  let head = (inInclude && /^[가-힣A-Za-z0-9 _]{1,20}=/.exec(l)?.[0]) || '';
+  head += /^\s*(?:(?:\*|[1aAiI]\.|>|#{1,6}!?(?=\s))\s*)?/.exec(l.slice(head.length))[0];
+  return head + /^(?:(?:\[\[파일:[^\]]*\]\]|\(여기를 지우고 이미지 삽입\))\s*)?/.exec(l.slice(head.length))[0];
+}
+const insideInclude = (before) => before.lastIndexOf('[include(') > before.lastIndexOf(')]');
+
 /**
  * 글자 색: 선택한 글자를 {{{#색 글자}}} 로 감쌈. 이미 색이 있으면 색만 바꾸고, color 가 비면 색을 지움
  * 여러 줄이면 줄마다 감싸고, 목록·제목 기호나 틀의 "키=", 줄 앞 그림, "| 강조" 는 문법이 깨지지 않게 밖에 둠
@@ -170,7 +186,7 @@ function applyColor(ta, color) {
     ta.setRangeText(text, s, e, 'select');
   } else {
     const before = value.slice(0, s);
-    const inInclude = before.lastIndexOf('[include(') > before.lastIndexOf(')]');
+    const inInclude = insideInclude(before);
     let only = null; // 한 줄이면 글자 부분만 다시 선택해서 다른 색을 바로 눌러 볼 수 있게
     let at = s;
     const lines = text.split('\n').map((l, i) => {
@@ -179,9 +195,7 @@ function applyColor(ta, color) {
       let tail = '';
       if (lineStart) {
         if (/^(\s*$|-{4,}|\[include\(|\)\]|\|\||\{\{\{|\}\}\}|\[목차\])/.test(l)) { at += l.length + 1; return l; }
-        head = (inInclude && /^[가-힣A-Za-z0-9 _]{1,20}=/.exec(l)?.[0]) || '';
-        head += /^\s*(?:(?:\*|[1aAiI]\.|>|#{1,6}!?(?=\s))\s*)?/.exec(l.slice(head.length))[0];
-        head += /^(?:(?:\[\[파일:[^\]]*\]\]|\(여기를 지우고 이미지 삽입\))\s*)?/.exec(l.slice(head.length))[0];
+        head = lineHead(l, inInclude);
       }
       if (inInclude) tail = /(?:\s*\|\s*(?:팀|공용|강조)(?:[\s,]+(?:팀|공용|강조))*)?\s*$/.exec(l.slice(head.length))[0];
       const body = l.slice(head.length, l.length - tail.length);
@@ -205,6 +219,82 @@ function bindColorMenu(ta) {
   const pick = (c) => { closeAllDropdowns(); applyColor(ta, c); };
   dd.querySelectorAll('[data-color]').forEach((b) => (b.onclick = () => pick(b.dataset.color)));
   dd.querySelector('input[type=color]').onchange = (e) => pick(e.target.value);
+}
+
+// [[대상]] 또는 [[대상|글자]] (글자 안의 [[파일:…]] 까지 포함, 그림과 분류는 제외)
+const LINK_RE = /\[\[(?!파일:|분류:)((?:(?!\]\])[^|\n])*)(?:\|((?:\[\[파일:(?:(?!\]\])[^\n])*\]\]|(?!\]\])[^\n])*))?\]\]/g;
+
+/** 링크를 걸 범위: 커서나 선택이 이미 있는 링크 안이면 그 링크 전체, 아니면 선택한 글자 */
+function linkRange(ta) {
+  const { value } = ta;
+  let { selectionStart: s, selectionEnd: e } = ta;
+  if (value.slice(s, e).trim().includes('\n')) return null;
+  const from = value.lastIndexOf('\n', s - 1) + 1;
+  const to = (value.indexOf('\n', s) + 1 || value.length + 1) - 1;
+  for (const m of value.slice(from, to).matchAll(LINK_RE)) {
+    const a = from + m.index;
+    const b = a + m[0].length;
+    if (s === e ? s > a && s < b : s >= a && e <= b) return { s: a, e: b, target: m[1], label: m[2] ?? m[1], linked: true };
+  }
+  while (s < e && /\s/.test(value[s])) s++;
+  while (e > s && /\s/.test(value[e - 1])) e--;
+  if (s < e && !value.slice(from, s).trim()) {
+    const head = lineHead(value.slice(s, e), insideInclude(value.slice(0, s))).length;
+    if (s + head < e) s += head; // 그림만 선택했으면 그림에 링크를 검
+  }
+  // 색을 입힌 글자면 색까지 링크 안에 넣어야 색이 그대로 보임
+  const open = /\{\{\{#[0-9a-zA-Z]+(?:,#?[0-9a-zA-Z]+)? $/.exec(value.slice(0, s));
+  if (s < e && open && value.startsWith('}}}', e)) { s -= open[0].length; e += 3; }
+  return { s, e, target: '', label: value.slice(s, e).replace(LINK_RE, (_, t, l) => l ?? t), linked: false };
+}
+
+/** 입력한 주소를 문법에 맞게 정리 (www.… 처럼 https:// 가 빠져 있으면 붙임) */
+function linkTarget(input, titles) {
+  let t = input.trim();
+  if (titles.includes(t)) return t.replace(/#/g, '\\#');
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?([/?#]|$)/i.test(t)) t = 'https://' + t;
+  if (/^https?:/i.test(t)) t = t.replace(/\|/g, '%7C').replace(/\[/g, '%5B').replace(/\]/g, '%5D').replace(/\s/g, '%20').replace(/@/g, '%40'); // @ 는 틀의 @키@ 와 헷갈리지 않게
+  return t;
+}
+
+function bindLinkMenu(ta) {
+  const dd = main.querySelector('.link-dd');
+  const btn = dd.querySelector('[data-toggle]');
+  const form = dd.querySelector('form');
+  const { label, target } = form.elements;
+  const unlink = form.querySelector('[data-unlink]');
+  let range = null;
+  let titles = [];
+  allDocs().then((docs) => {
+    titles = docs.map((d) => d.title);
+    form.querySelector('datalist').innerHTML = titles.filter((t) => !t.startsWith('틀:')).map((t) => `<option value="${esc(t)}"></option>`).join('');
+  });
+  bindDropdown(dd);
+  btn.addEventListener('click', () => {
+    if (!dd.classList.contains('open')) return;
+    range = linkRange(ta);
+    if (!range) { closeAllDropdowns(); return toast('링크는 한 줄 안에서만 걸 수 있습니다.'); }
+    label.value = range.label;
+    target.value = range.target.replace(/\\#/g, '#');
+    unlink.hidden = !range.linked;
+    setTimeout(() => { target.focus(); target.select(); }, 50); // 메뉴가 보이기 시작한 뒤에 커서를 옮김
+  });
+  const put = (text, from, len) => {
+    closeAllDropdowns();
+    ta.setRangeText(text, range.s, range.e, 'end');
+    ta.focus();
+    ta.setSelectionRange(range.s + from, range.s + from + len); // 글자만 선택해 둬서 바로 색을 바꿀 수 있음
+    ta.dispatchEvent(new Event('input'));
+  };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const t = linkTarget(target.value, titles);
+    if (!t) { target.focus(); return toast('주소나 문서 이름을 입력하세요.'); }
+    const l = label.value.trim();
+    if (!l || l === t) put(`[[${t}]]`, 2, t.length);
+    else put(`[[${t}|${l}]]`, t.length + 3, l.length);
+  };
+  unlink.onclick = () => { const l = label.value.trim() || range.target; put(l, 0, l.length); };
 }
 
 /** 커서가 "(여기를 지우고 이미지 삽입)" 안이나 바로 옆에 있으면 그 문구 전체를 선택 */
@@ -257,6 +347,7 @@ function bindEditor(ta) {
     if (e.key === 'Tab') { e.preventDefault(); insert(ta, '    '); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); main.querySelector('.edit-footer').requestSubmit(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); insert(ta, "'''", "'''", '굵은 글씨'); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); main.querySelector('.link-dd [data-toggle]').click(); }
   });
   // 안내 문구를 누르면 문구 전체를 선택 → 바로 그림을 올리거나 지울 수 있음
   ta.addEventListener('click', () => { if (ta.selectionStart === ta.selectionEnd) selectHint(ta); });
@@ -267,6 +358,7 @@ function bindEditor(ta) {
   });
   bindTemplateMenu(ta);
   bindColorMenu(ta);
+  bindLinkMenu(ta);
   fileInput.onchange = () => { uploadFiles(ta, fileInput.files); fileInput.value = ''; };
   ta.addEventListener('dragover', (e) => { e.preventDefault(); ta.classList.add('dragover'); });
   ta.addEventListener('dragleave', () => ta.classList.remove('dragover'));

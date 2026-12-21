@@ -212,7 +212,8 @@ export function parse(source, { title = '' } = {}) {
     }
     if (/^파일:/.test(target)) return image(target.slice(3).trim(), label);
     const ext = safeUrl(target);
-    if (ext) return `<a class="wiki-link-external" href="${esc(ext)}" target="_blank" rel="noopener nofollow">${label != null ? inline(label) : esc(target)}</a>`;
+    // 글씨에 건 링크([[주소|글씨]])는 파란 글씨, 주소만 쓴 링크([[주소]])는 초록색 + 사슬 아이콘
+    if (ext) return `<a class="${label?.trim() ? 'wiki-link-text' : 'wiki-link-external'}" href="${esc(ext)}" target="_blank" rel="noopener nofollow">${label != null ? inline(label) : esc(target)}</a>`;
     if (/^(javascript|data|vbscript):/i.test(target)) return esc(body);
     let page = target.replace(/\\#/g, '\u0001');
     let hash = '';

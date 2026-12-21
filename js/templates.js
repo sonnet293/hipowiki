@@ -581,7 +581,8 @@ export function targetTiles(text) {
  */
 export function optionRows(text, theme, { combo = false } = {}) {
   const card = ({ img, text: line }) => {
-    const [name, ...tags] = line.split(/\s*[|]\s*/).map((s) => s.trim());
+    // [[주소|글자]] 링크 안의 | 는 나누지 않음
+    const [name, ...tags] = line.split(/\s*[|](?!(?:(?!\[\[)[^\n])*\]\])\s*/).map((s) => s.trim());
     const has = (k) => tags.some((x) => x.split(/[\s,]+/).includes(k));
     const bar = has('공용') ? '#E0E0E2' : has('팀') ? theme.팀공용 : theme.포인트;
     const link = /^\[\[([^[\]|]+)\|(\[\[파일:.*\]\])\]\]$/.exec(img);
@@ -608,12 +609,11 @@ ${label}
     // 그림이 순위보다 먼저 있거나, 순위 줄 끝에 그림이 붙어 있어도 됨 (그 그림은 첫 카드로)
     let label = '';
     const at = lines.findIndex((l) => l.replace(TARGET_IMG, '').trim());
-    if (at >= 0 && !lines[at].includes('|')) {
+    if (at >= 0 && !lines[at].replace(/\[\[(?:(?!\]\]).)*\]\]/g, '').includes('|')) {
       const m = /^(.*?)\s*((?:\[\[|uploads\/|img\/).*)?$/.exec(lines[at]);
       const rest = m[2] || '';
-      if (!rest) label = lines.splice(at, 1)[0];
+      if (!lines[at].match(TARGET_IMG)) label = lines.splice(at, 1)[0];
       else if (m[1] && rest.match(TARGET_IMG) && !rest.replace(TARGET_IMG, '').trim()) { label = m[1]; lines[at] = rest; }
-      else if (m[1] && !rest.match(TARGET_IMG)) label = lines.splice(at, 1)[0];
     }
     const cards = pairImages(lines).map(card);
     return `||<width=${combo ? 15 : 12}%><:>${label || ' '}||<${combo ? ':' : '('}>\n${cards.join('\n' + (combo ? plus + '\n' : ''))}\n||`;

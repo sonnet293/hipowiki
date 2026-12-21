@@ -551,6 +551,11 @@ html.fn-modal-open, html.fn-modal-open body { overflow: hidden; }
 .swatch:hover, .swatch:focus-visible { box-shadow: 0 0 0 2px var(--brand1); }
 .color-menu label.dropdown-item { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
 .color-menu input[type=color] { width: 32px; height: 24px; padding: 0; border: 1px solid #bbb; background: none; cursor: pointer; }
+/* 링크 넣기 */
+.edit-toolbar .link-dd .dropdown-menu { left: 0 !important; right: auto !important; width: 280px; padding: 12px; }
+.link-menu label { display: block; margin-bottom: 10px; font-size: 13px; color: var(--text-muted); }
+.link-menu .form-control { display: block; width: 100%; margin-top: 4px; }
+.link-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .edit-tabs { display: flex; gap: 0; border-bottom: 1px solid #ccc; margin-bottom: 0; }
 .edit-tab {
   position: relative; top: 1px; padding: 8px 16px;
@@ -680,6 +685,8 @@ html.fn-modal-open, html.fn-modal-open body { overflow: hidden; }
   .popper { max-width: calc(100vw - 16px); }
   .edit-toolbar .dropdown-menu { position: absolute; top: calc(100% + 6px); left: auto !important; right: 0 !important; }
   .edit-toolbar .color-dd .dropdown-menu { left: -60px !important; right: auto !important; }
+  .edit-toolbar .link-dd .dropdown-menu { left: -150px !important; right: auto !important; }
+  .link-menu .form-control { font-size: 16px; } /* 16px 보다 작으면 아이폰에서 화면이 확대됨 */
 }
 
 @media (prefers-reduced-motion: reduce) {
