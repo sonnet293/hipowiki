@@ -654,6 +654,17 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     const sw = await m.evaluate(() => document.documentElement.scrollWidth);
     assert(sw <= 390, 'no horizontal overflow: ' + sw);
   });
+  await test('네비게이션바: 1024px 미만은 단색, 이상은 그라데이션', async () => {
+    const p2 = await newPage();
+    await p2.goto(doc('예시 문서'));
+    await ready(p2);
+    for (const w of [390, 768, 1023, 1024, 1440]) {
+      await p2.setViewportSize({ width: w, height: 800 });
+      const bg = await p2.$eval('.nav', (e) => getComputedStyle(e).backgroundColor + '|' + getComputedStyle(e).backgroundImage);
+      assert(w < 1024 ? bg === 'rgb(0, 166, 156)|none' : bg.includes('linear-gradient'), w + ' ' + bg);
+    }
+    await p2.context().close();
+  });
   await test('모바일: 각주 탭하면 원본처럼 모달 (어두운 배경 + 닫기)', async () => {
     await m.locator('a.wiki-fn-content').nth(1).tap();
     await m.waitForSelector('.fn-modal.show', { timeout: 2000 });

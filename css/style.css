@@ -621,6 +621,8 @@ html.fn-modal-open, html.fn-modal-open body { overflow: hidden; }
 }
 
 @media (max-width: 1023.98px) {
+  /* 원본처럼 모바일/태블릿 너비에서는 그라데이션 없이 단색 */
+  :root { --nav-bg: var(--brand1); }
   :root { --nav-h: 48px; }
   .nav { margin-bottom: 0; }
   .nav-inner { margin: 0; padding: 8px 12px; height: 48px; }
