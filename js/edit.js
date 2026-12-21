@@ -24,6 +24,7 @@ let dirty = false;
 const TOOLS = [
   ['bold', '굵게', "'''", "'''", '굵은 글씨'],
   ['italic', '기울임', "''", "''", '기울인 글씨'],
+  ['color'],
   ['sep'],
   ['heading', '문단 제목', '\n# ', '\n', '문단 제목'],
   ['link', '링크', '[[', ']]', '문서 이름'],
@@ -33,6 +34,16 @@ const TOOLS = [
   ['sep'],
   ['image', '이미지 올리기', null],
 ];
+
+// 글자 색 버튼의 색들 (마지막 줄은 원본 문서의 팀 색)
+const COLORS = [
+  ['#ff0000', '빨강'], ['#f29661', '주황'], ['#ffcc00', '노랑'], ['#6abd73', '초록'], ['#719cd1', '하늘'], ['#0000ff', '파랑'], ['#4630ab', '보라'],
+  ['#000000', '검정'], ['#898989', '회색'], ['#ffffff', '흰색'], ['#e6b058', '금색'], ['#b20001', '마피아팀'], ['#0028e8', '시민팀'], ['#b5a888', '교주팀'],
+];
+const colorTool = () => `<div class="dropdown color-dd"><button class="tool-btn" type="button" data-toggle aria-expanded="false" title="글자 색" data-testid="color-btn"><span class="color-ic">A</span>${icons.caret}</button>
+  <div class="dropdown-menu color-menu"><div class="swatches">${COLORS.map(([c, n]) => `<button type="button" class="swatch" data-color="${c}" title="${n}" aria-label="${n}" style="background:${c}"></button>`).join('')}</div>
+    <label class="dropdown-item">직접 고르기 <input type="color" value="#ff0000" aria-label="직접 고르기"></label>
+    <button type="button" class="dropdown-item" data-color="">색 지우기</button></div></div>`;
 
 function render(user) {
   const can = isAdmin(user) && !rawOnly && !rev;
@@ -65,7 +76,7 @@ function render(user) {
       <button class="edit-tab active" data-tab="raw" role="tab">${can ? 'RAW 편집' : 'RAW'}</button>
       <button class="edit-tab" data-tab="preview" role="tab" data-testid="preview-tab">미리보기</button>
     </div>
-    ${can ? `<div class="edit-toolbar">${TOOLS.map((t) => (t[0] === 'sep' ? '<span class="tool-sep"></span>' : `<button class="tool-btn" type="button" data-tool="${t[0]}" title="${t[1]}">${icons[t[0]]}${t[0] === 'image' ? '<span>이미지</span>' : ''}</button>`)).join('')}
+    ${can ? `<div class="edit-toolbar">${TOOLS.map((t) => (t[0] === 'sep' ? '<span class="tool-sep"></span>' : t[0] === 'color' ? colorTool() : `<button class="tool-btn" type="button" data-tool="${t[0]}" title="${t[1]}">${icons[t[0]]}${t[0] === 'image' ? '<span>이미지</span>' : ''}</button>`)).join('')}
       <span class="tool-sep"></span>
       <div class="dropdown tool-dd"><button class="tool-btn" type="button" data-toggle aria-expanded="false" title="틀 넣기" data-testid="tpl-btn">${icons.file}<span>틀</span>${icons.caret}</button>
         <div class="dropdown-menu tpl-menu"></div></div>
@@ -137,6 +148,65 @@ function insert(ta, before, after = '', placeholder = '') {
   ta.dispatchEvent(new Event('input'));
 }
 
+/**
+ * 글자 색: 선택한 글자를 {{{#색 글자}}} 로 감쌈. 이미 색이 있으면 색만 바꾸고, color 가 비면 색을 지움
+ * 여러 줄이면 줄마다 감싸고, 목록·제목 기호나 틀의 "키=", 줄 앞 그림, "| 강조" 는 문법이 깨지지 않게 밖에 둠
+ */
+function applyColor(ta, color) {
+  const { value } = ta;
+  let { selectionStart: s, selectionEnd: e } = ta;
+  if (s === e && !color) return toast('색을 지울 글자를 먼저 선택하세요.');
+  let text = value.slice(s, e);
+  // 감싼 글자 안쪽만 선택돼 있으면 바깥 {{{#색 }}} 까지 포함
+  const open = /\{\{\{#[0-9a-zA-Z]+(?:,#?[0-9a-zA-Z]+)? $/.exec(value.slice(0, s));
+  if (open && value.startsWith('}}}', e)) { s -= open[0].length; e += 3; }
+  // 선택 안에 이미 있는 색은 지움 (안쪽부터)
+  for (let prev = null; prev !== text;) {
+    prev = text;
+    text = text.replace(/\{\{\{#[0-9a-zA-Z]+(?:,#?[0-9a-zA-Z]+)? ((?:(?!\{\{\{|\}\}\})[\s\S])*)\}\}\}/g, '$1');
+  }
+  text ||= '색 글씨';
+  if (!color) {
+    ta.setRangeText(text, s, e, 'select');
+  } else {
+    const before = value.slice(0, s);
+    const inInclude = before.lastIndexOf('[include(') > before.lastIndexOf(')]');
+    let only = null; // 한 줄이면 글자 부분만 다시 선택해서 다른 색을 바로 눌러 볼 수 있게
+    let at = s;
+    const lines = text.split('\n').map((l, i) => {
+      const lineStart = i > 0 || s === 0 || value[s - 1] === '\n';
+      let head = '';
+      let tail = '';
+      if (lineStart) {
+        if (/^(\s*$|-{4,}|\[include\(|\)\]|\|\||\{\{\{|\}\}\}|\[목차\])/.test(l)) { at += l.length + 1; return l; }
+        head = (inInclude && /^[가-힣A-Za-z0-9 _]{1,20}=/.exec(l)?.[0]) || '';
+        head += /^\s*(?:(?:\*|[1aAiI]\.|>|#{1,6}!?(?=\s))\s*)?/.exec(l.slice(head.length))[0];
+        head += /^(?:(?:\[\[파일:[^\]]*\]\]|\(여기를 지우고 이미지 삽입\))\s*)?/.exec(l.slice(head.length))[0];
+      }
+      if (inInclude) tail = /(?:\s*\|\s*(?:팀|공용|강조)(?:[\s,]+(?:팀|공용|강조))*)?\s*$/.exec(l.slice(head.length))[0];
+      const body = l.slice(head.length, l.length - tail.length);
+      if (!body) { at += l.length + 1; return l; }
+      const from = at + head.length + color.length + 4;
+      only = only ? [] : [from, from + body.length];
+      const out = `${head}{{{${color} ${body}}}}${tail}`;
+      at += out.length + 1;
+      return out;
+    });
+    ta.setRangeText(lines.join('\n'), s, e, 'select');
+    if (only?.length) ta.setSelectionRange(...only);
+  }
+  ta.focus();
+  ta.dispatchEvent(new Event('input'));
+}
+
+function bindColorMenu(ta) {
+  const dd = main.querySelector('.color-dd');
+  bindDropdown(dd);
+  const pick = (c) => { closeAllDropdowns(); applyColor(ta, c); };
+  dd.querySelectorAll('[data-color]').forEach((b) => (b.onclick = () => pick(b.dataset.color)));
+  dd.querySelector('input[type=color]').onchange = (e) => pick(e.target.value);
+}
+
 /** 커서가 "(여기를 지우고 이미지 삽입)" 안이나 바로 옆에 있으면 그 문구 전체를 선택 */
 function selectHint(ta) {
   const { selectionStart: s, selectionEnd: e, value } = ta;
@@ -196,6 +266,7 @@ function bindEditor(ta) {
     b.onclick = () => (t[0] === 'image' ? fileInput.click() : insert(ta, t[2], t[3], t[4]));
   });
   bindTemplateMenu(ta);
+  bindColorMenu(ta);
   fileInput.onchange = () => { uploadFiles(ta, fileInput.files); fileInput.value = ''; };
   ta.addEventListener('dragover', (e) => { e.preventDefault(); ta.classList.add('dragover'); });
   ta.addEventListener('dragleave', () => ta.classList.remove('dragover'));
@@ -242,7 +313,9 @@ function bindTemplateMenu(ta) {
   bindDropdown(dd);
   const fill = async () => {
     const docs = await allDocs();
-    const names = [...new Set([...Object.keys(BUILTIN), ...docs.map((d) => d.title).filter((t) => t.startsWith('틀:'))])].sort();
+    // 기본 틀은 문서에 나오는 순서(BUILTIN 순서)대로, 직접 만든 틀은 그 뒤에 가나다순
+    const own = docs.map((d) => d.title).filter((t) => t.startsWith('틀:') && !BUILTIN[t]).sort();
+    const names = [...new Set([...Object.keys(BUILTIN), ...own])];
     menu.innerHTML = names.map((t) => `<button class="dropdown-item" type="button" data-tpl="${esc(t)}">${esc(t)}</button>`).join('');
     menu.querySelectorAll('[data-tpl]').forEach((b) => (b.onclick = async () => {
       closeAllDropdowns();
