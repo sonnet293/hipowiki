@@ -422,14 +422,27 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
 
   /* ------------------------------------------------ 로그인 + 편집 */
   group = 'edit';
-  await test('비로그인 편집 페이지: 읽기 전용 + 로그인 안내', async () => {
+  await test('비로그인: 편집·RAW 모두 원본 없이 로그인 안내만', async () => {
+    await page.goto(doc('예시 문서'));
+    await ready(page);
+    await page.waitForTimeout(300);
+    assert(await page.locator('[data-act=raw]').evaluate((b) => b.hidden && getComputedStyle(b).display === 'none'), 'raw menu hidden');
+    const locked = async (name) => {
+      await page.waitForSelector('[data-testid=need-login]');
+      await page.waitForTimeout(200);
+      assert(!(await page.$('.edit-area, .edit-tabs, [data-testid=save-btn]')), name + ': no source');
+    };
+    await page.goto(`${BASE}history.html?w=${encodeURIComponent('예시 문서')}`);
+    await page.waitForSelector('.history-list li .rev');
+    assert(!(await page.$('.history-list a[href*="raw=1"]')), 'no RAW link in history');
+    for (const q of ['&raw=1', '&raw=1&rev=1', '&section=1']) {
+      await page.goto(`${BASE}edit.html?w=${encodeURIComponent('예시 문서')}${q}`);
+      await locked(q);
+    }
     await page.goto(doc('예시 문서'));
     await ready(page);
     await page.click('[data-testid=edit-btn]');
-    await page.waitForSelector('.edit-area');
-    assert(await page.isVisible('[data-testid=need-login]'), 'need-login');
-    assert(await page.locator('.edit-area').evaluate((t) => t.readOnly), 'readonly');
-    assert(!(await page.$('[data-testid=save-btn]')), 'no save button');
+    await locked('edit');
   });
   await test('네비게이션바 사용자 버튼 → 로그인 페이지', async () => {
     await page.click('[data-testid=user-btn]');
@@ -719,6 +732,17 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     await page.click('[data-testid=logout]');
     await page.waitForTimeout(200);
     assert(!(await page.locator('.user-btn').evaluate((b) => b.classList.contains('logged-in'))), 'logged out');
+    // RAW를 보던 중에 로그아웃하면 원본이 바로 사라짐
+    await page.goto(`${BASE}login.html?redirect=${encodeURIComponent('edit.html?w=예시 문서&raw=1')}`);
+    await page.fill('#email', 'viewer@wiki.test');
+    await page.fill('#password', 'test1234');
+    await page.click('[data-testid=login-submit]');
+    await page.waitForSelector('.edit-area');
+    assert((await page.inputValue('.edit-area')).length > 0, 'raw visible when logged in');
+    await page.click('[data-testid=user-btn]');
+    await page.click('[data-testid=logout]');
+    await page.waitForSelector('[data-testid=need-login]');
+    assert(!(await page.$('.edit-area')), 'raw removed after logout');
   });
   await test('편집 권한 없는 계정: 읽기 전용 + 안내', async () => {
     await page.goto(`${BASE}login.html?redirect=${encodeURIComponent('edit.html?w=예시 문서')}`);

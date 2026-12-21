@@ -44,7 +44,7 @@ function headHtml(doc) {
       <div class="dropdown">
         <button class="btn solo" data-toggle aria-expanded="false" title="더보기">${icons.ellipsis}</button>
         <div class="dropdown-menu right">
-          <button class="dropdown-item" data-act="raw">${icons.code} RAW 보기</button>
+          <button class="dropdown-item" data-act="raw" hidden>${icons.code} RAW 보기</button>
           <button class="dropdown-item" data-act="copy">${icons.link} 링크 복사</button>
           <a class="dropdown-item" href="history.html?w=${t}">${icons.history} 역사</a>
           <button class="dropdown-item danger" data-act="delete" hidden>${icons.trash} 문서 삭제</button>
@@ -79,9 +79,12 @@ function bindHead(doc) {
     location.href = `edit.html?w=${encodeURIComponent(title)}&raw=1${rev ? '&rev=' + rev : ''}`;
   };
   const del = main.querySelector('[data-act=delete]');
-  const showDel = (u) => { del.hidden = !(doc && !doc.builtin && isAdmin(u)); };
-  showDel(currentUser.value);
-  document.addEventListener('wiki:auth', (e) => showDel(e.detail));
+  const showByAuth = (u) => {
+    main.querySelector('[data-act=raw]').hidden = !u; // RAW는 로그인한 사람만
+    del.hidden = !(doc && !doc.builtin && isAdmin(u));
+  };
+  showByAuth(currentUser.value);
+  document.addEventListener('wiki:auth', (e) => showByAuth(e.detail));
   del.onclick = async () => {
     closeAllDropdowns();
     if (!confirm(`'${title}' 문서를 삭제할까요? (역사는 남고, 다시 만들 수 있습니다)`)) return;

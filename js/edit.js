@@ -3,7 +3,7 @@ import { icons } from './icons.js';
 import { SITE_NAME, FRONT_PAGE } from './config.js';
 import { store, isAdmin, errorMessage } from './store.js';
 import { parse, esc, docHref, sectionRange } from './namumark.js';
-import { mountLayout, qs, toast, authReady, allDocs, bindDropdown, closeAllDropdowns } from './layout.js';
+import { mountLayout, qs, toast, currentUser, allDocs, bindDropdown, closeAllDropdowns } from './layout.js';
 import { bindContent } from './content.js';
 import { BUILTIN, IMAGE_KEYS, IMAGE_HINT, expandIncludes, applyParams, contentFetcher, templateSnippet, fillJobLists, arrangeInfobox, docTeam, teamDocument } from './templates.js';
 
@@ -53,6 +53,14 @@ const linkTool = () => `<div class="dropdown link-dd"><button class="tool-btn" t
     <div class="link-actions"><button type="button" class="btn" data-unlink hidden>링크 지우기</button><button type="submit" class="btn btn-primary">넣기</button></div>
   </form></div>`;
 
+/** 로그인하지 않았을 때: 원본은 불러오지도 보여 주지도 않고 로그인 안내만 */
+function renderNeedLogin() {
+  main.innerHTML = `<div class="article-head"><div class="title-wrap">
+      <h1 class="wiki-title"><a href="${esc(docHref(title))}">${esc(title)}</a> <small>(${rawOnly ? 'RAW' : '편집'})</small></h1></div></div>
+    <div class="notice warn" data-testid="need-login">${rawOnly ? '문서의 원본(RAW)을 보려면' : '이 문서를 편집하려면'} 로그인이 필요합니다.
+      <a href="login.html?redirect=${encodeURIComponent('edit.html' + location.search)}">[로그인]</a></div>`;
+}
+
 function render(user) {
   const can = isAdmin(user) && !rawOnly && !rev;
   const head = `<div class="article-head"><div class="title-wrap">
@@ -64,10 +72,7 @@ function render(user) {
       </div></div></div>`;
 
   let notice = '';
-  if (!rawOnly && !user) {
-    notice = `<div class="notice warn" data-testid="need-login">이 문서를 편집하려면 로그인이 필요합니다. 아래는 문서의 원본입니다.
-      <a href="login.html?redirect=${encodeURIComponent('edit.html' + location.search)}">[로그인]</a></div>`;
-  } else if (!rawOnly && user && !isAdmin(user)) {
+  if (!rawOnly && !isAdmin(user)) {
     notice = `<div class="notice error">이 계정(${esc(user.email || '')})은 편집 권한이 없습니다.</div>`;
   }
 
@@ -420,19 +425,27 @@ function bindTemplateMenu(ta) {
 
 window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
-(async () => {
-  try {
-    doc = rev ? await store.getRevision(title, rev) : await store.getDoc(title);
-  } catch (e) {
-    main.innerHTML = `<div class="notice error">문서를 불러오지 못했습니다: ${esc(errorMessage(e))}</div>`;
-    return;
-  }
+let loadP;
+async function load() {
+  doc = rev ? await store.getRevision(title, rev) : await store.getDoc(title);
   baseRev = doc?.rev || 0;
   fullSource = doc?.content || '';
   // 아직 저장하지 않은 기본 틀은 기본 내용으로 채워서 편집 시작
   if ((!doc || doc.deleted) && !rev && BUILTIN[title]) fullSource = BUILTIN[title];
   if (doc?.deleted && !rev) doc = Object.assign(doc, { _deleted: true });
-  const user = await authReady();
-  render(user);
-  document.addEventListener('wiki:auth', (e) => { if (!dirty) render(e.detail); });
-})();
+}
+
+// 로그인 상태가 정해지거나 바뀔 때마다 다시 그림 (저장 안 한 내용이 있으면 그대로 둠)
+document.addEventListener('wiki:auth', async () => {
+  if (dirty) return;
+  if (!currentUser.value) return renderNeedLogin();
+  try {
+    await (loadP ??= load());
+  } catch (e) {
+    loadP = null;
+    if (currentUser.value) main.innerHTML = `<div class="notice error">문서를 불러오지 못했습니다: ${esc(errorMessage(e))}</div>`;
+    return;
+  }
+  // 불러오는 사이에 로그아웃했으면 보여 주지 않음
+  if (currentUser.value && !dirty) render(currentUser.value);
+});

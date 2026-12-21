@@ -32,7 +32,8 @@ main.innerHTML = `<div class="article-head"><div class="title-wrap">
     const prev = revs[k + 1];
     const diff = (r.length || 0) - (prev?.length || 0);
     return `<li><time>${fmtDate(r.updatedAt)}</time>
-      <span>(<a href="index.html?w=${t}&rev=${r.rev}">보기</a> | <a href="edit.html?w=${t}&raw=1&rev=${r.rev}">RAW</a>${
+      <span>(<a href="index.html?w=${t}&rev=${r.rev}">보기</a>${
+        user ? ` | <a href="edit.html?w=${t}&raw=1&rev=${r.rev}">RAW</a>` : ''}${
         isAdmin(user) && k > 0 ? ` | <a href="#" data-revert="${r.rev}">이 판으로 되돌리기</a>` : ''})</span>
       <span class="rev">r${r.rev}</span>
       <span class="diff ${diff >= 0 ? 'plus' : 'minus'}">(${diff >= 0 ? '+' : ''}${diff})</span>
