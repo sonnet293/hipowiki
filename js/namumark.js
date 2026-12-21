@@ -9,7 +9,7 @@
 //   [* 각주] [*A 이름 있는 각주]  [각주]  [목차]  [br]  [clearfix]  [직업목록]
 //   {{{#red 글자색}}} {{{#ff0000 …}}} {{{+1 크게}}} {{{-1 작게}}} {{{문법 무시}}}
 //   {{{#!folding 제목 … }}}  {{{#!wiki style="…" … }}}  {{{ 코드 블록 }}}
-//   || 표 || <bgcolor=#eee> <-2> <|2> <:> <(> <)> <tablewidth=100%> …
+//   || 표 || <bgcolor=#eee> <-2> <|2> <:> <(> <)> <tablewidth=100%> <nopad> …
 //   목록 ( * / 1. / a. / A. / i. / I. 앞에 공백), 들여쓰기(공백), > 인용, ---- 구분선, ##주석(## 뒤에 공백 없이)
 //
 // 모든 글자는 HTML 이스케이프되고, style과 URL은 허용 목록에 있는 것만 통과합니다.
@@ -121,7 +121,13 @@ export function parse(source, { title = '' } = {}) {
         if (end >= 0) { out += inlineBrace(s.slice(i + 3, end)); i = end + 3; continue; }
       }
       if (s.startsWith('[[', i)) {
-        const end = s.indexOf(']]', i + 2);
+        let end = s.indexOf(']]', i + 2);
+        // [[문서|[[파일:…]]]] : 표시 글자에 그림이 있으면 그림의 ]] 다음에 나오는 ]] 까지가 링크
+        for (let from = i + 2, at; end >= 0 && (at = s.indexOf('[[파일:', from)) >= 0 && at < end; from = at + 2) {
+          const next = s.indexOf(']]', end + 2);
+          if (next < 0) break;
+          end = next;
+        }
         if (end >= 0) { out += link(s.slice(i + 2, end)); i = end + 2; continue; }
       }
       if (s.startsWith('[*', i)) {
@@ -236,22 +242,38 @@ export function parse(source, { title = '' } = {}) {
     const st = [];
     const w = o.width && safeLen(o.width);
     const hgt = o.height && safeLen(o.height);
-    if (w) st.push(`width:${w}`);
+    // 7%, 100% 같은 비율은 그림을 감싼 상자에 줘야 칸 너비 기준으로 계산됨 (작은 그림도 칸에 맞게 커짐)
+    const boxW = w && w.endsWith('%') && align !== 'center' ? w : '';
+    if (w) st.push(`width:${boxW ? '100%' : w}`);
     if (hgt) st.push(`height:${hgt}`);
     const bg = o.bgcolor && safeColor(o.bgcolor);
     if (bg) st.push(`background-color:${bg}`);
     const alt = name.split('/').pop();
-    return `<span class="wiki-image-align-${align}"><img class="wiki-image" src="${esc(src)}" alt="${esc(alt)}" loading="lazy"${st.length ? ` style="${st.join(';')}"` : ''}></span>`;
+    return `<span class="wiki-image-align-${align}"${boxW ? ` style="width:${boxW}"` : ''}><img class="wiki-image" src="${esc(src)}" alt="${esc(alt)}" loading="lazy"${st.length ? ` style="${st.join(';')}"` : ''}></span>`;
   }
 
   /* ---------------- 표 ---------------- */
+  /** 표의 한 줄을 || 기준으로 나눔. {{{ }}} 안의 || 는 칸 구분이 아님 (칸 안에 표를 넣을 수 있음) */
+  function splitRow(row) {
+    if (!row.includes('{{{') || braceDelta(row) !== 0) return row.split(/((?:\|\|)+)/);
+    const parts = [''];
+    let depth = 0;
+    for (let i = 0; i < row.length;) {
+      if (row.startsWith('{{{', i)) { depth++; parts[parts.length - 1] += '{{{'; i += 3; continue; }
+      if (row.startsWith('}}}', i)) { depth--; parts[parts.length - 1] += '}}}'; i += 3; continue; }
+      const sep = depth <= 0 && /^(?:\|\|)+/.exec(row.slice(i, i + 400));
+      if (sep) { parts.push(sep[0], ''); i += sep[0].length; continue; }
+      parts[parts.length - 1] += row[i++];
+    }
+    return parts;
+  }
   function parseTable(rows) {
     const tStyle = [];
     let wrapClass = '';
     let tWidth = '';
     const out = [];
     for (const row of rows) {
-      const parts = row.split(/((?:\|\|)+)/);
+      const parts = splitRow(row);
       // parts 모양: ['', '||', 칸, '||', 칸, '||', '']
       const cells = [];
       for (let k = 1; k < parts.length - 1; k += 2) {
@@ -280,6 +302,7 @@ export function parse(source, { title = '' } = {}) {
           } else if (a === ':') align = 'center';
           else if (a === '(') align = 'left';
           else if (a === ')') align = 'right';
+          else if (a === 'nopad') attrs.push('class="nopad"');
           else if ((mm = /^(table)?(bgcolor|color|bordercolor|width|height|align|rowbgcolor|rowcolor)=(.+)$/i.exec(a))) {
             const isTable = !!mm[1];
             const key = mm[2].toLowerCase();
@@ -413,7 +436,16 @@ export function parse(source, { title = '' } = {}) {
         while (i < lines.length && lines[i].trimStart().startsWith('||')) {
           let row = lines[i].trim();
           // 여러 줄짜리 행: 줄 끝이 || 로 끝날 때까지 이어 붙임
+          const from = i;
+          const first = row;
           while (!/\|\|\s*$/.test(row) && i + 1 < lines.length) { i++; row += '\n' + lines[i]; }
+          // 칸 안에 {{{ 로 감싼 표가 있으면 }}} 이 닫힐 때까지 계속 이어 붙임
+          if (braceDelta(row) > 0) {
+            let j = from;
+            let all = first;
+            while (j + 1 < lines.length && !(braceDelta(all) === 0 && /\|\|\s*$/.test(all))) { j++; all += '\n' + lines[j]; }
+            if (braceDelta(all) === 0 && /\|\|\s*$/.test(all)) { row = all; i = j; }
+          }
           rows.push(row.trim());
           i++;
         }

@@ -388,6 +388,8 @@ pre.wiki-pre {
 .table-center .wiki-table { margin: auto; }
 .wiki-table td, .wiki-table th { border: 1px solid #ddd; padding: 5px 10px; }
 .wiki-table img { display: inline-block; max-width: none; }
+.wiki-table td.nopad { padding: 0; }
+.wiki-table td.nopad .wiki-folding { margin: 0; }
 
 /* 각주 */
 .wiki-fn-content { font-size: .8em; vertical-align: super; white-space: nowrap; }
@@ -457,6 +459,14 @@ html.fn-modal-open, html.fn-modal-open body { overflow: hidden; }
 .wiki-license p { margin: 0 0 16px; }
 
 /* ------------------------------------------------------- 알림 상자, 로딩, 토스트 */
+/* 새 문서 양식 고르기 */
+.doc-starter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.doc-starter > span { font-weight: 700; margin-right: 4px; }
+.doc-starter .btn { border: 1px solid var(--card-border); border-radius: 4px; }
+.doc-starter .btn.team-mafia, .doc-starter .btn.team-mafia:hover { background: #b20001; border-color: #b20001; color: #fff !important; }
+.doc-starter .btn.team-citizen, .doc-starter .btn.team-citizen:hover { background: #0028e8; border-color: #0028e8; color: #fff !important; }
+.doc-starter .btn.team-cult, .doc-starter .btn.team-cult:hover { background: #b5a888; border-color: #b5a888; color: #16151a !important; }
+.doc-starter .btn:hover { filter: brightness(1.12); }
 .notice {
   padding: 12px 16px; margin-bottom: 16px; border-radius: 4px;
   border: 1px solid #b8daff; background: #e7f1ff; color: #084298; font-size: 14.4px;

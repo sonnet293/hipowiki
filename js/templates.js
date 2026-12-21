@@ -17,6 +17,21 @@ const CLASSIC = 'img/mafia42-classic.webp';
 
 /* ----------------------------------------------------------- 틀 조각 */
 
+/**
+ * 팀별 색 (원본의 마담 = 마피아팀, 경찰 = 시민팀, 교주 = 교주팀 문서에서 확인한 값)
+ * 틀 안의 @색|팀:포인트@ 자리: 색= 을 직접 적었으면 그 값, 아니면 문서의 팀 색.
+ * 문서의 팀은 직업 정보 틀의 팀= 값이고, 틀 하나만 바꾸려면 그 틀에 팀= 을 적으면 됨
+ */
+export const TEAM_THEME = {
+  마피아팀: { 포인트: '#b20001', 일러스트: '#7E2321', 고티어: '#ff0500', 고티어글자: '#000000', 배지: '#FFBBBC', 배지글자: '#0a477d', 팀공용: '#FF0000', 강조: '#FF0000' },
+  시민팀: { 포인트: '#0028e8', 일러스트: '#283D73', 고티어: '#0000ff', 고티어글자: '#d4d4d4', 배지: '#D7DFF2', 배지글자: '#001475', 팀공용: '#0000FF', 강조: '#0000FF' },
+  교주팀: { 포인트: '#b5a888', 일러스트: '#A6A21D', 고티어: '#ff0500', 고티어글자: '#000000', 배지: '#F7ECD0', 배지글자: '#786F5A', 팀공용: '#FF0000', 강조: '#FFCC00' },
+};
+const themeOf = (team) => {
+  const t = String(team || '').trim();
+  return /^시민/.test(t) ? TEAM_THEME.시민팀 : /^교주/.test(t) ? TEAM_THEME.교주팀 : TEAM_THEME.마피아팀;
+};
+
 // 직업별 상호작용 / 상성 상자의 색 제목 칸 하나 (제목 띠 + 검은 내용 칸)
 const colorSection = (key, label, color, extra = '') => `{{{#!if ${key} != null
 {{{#!wiki style="width:100%;margin:2px 0px 5px 0px;text-align:left"
@@ -25,7 +40,7 @@ const colorSection = (key, label, color, extra = '') => `{{{#!if ${key} != null
 '''@${key}_제목=${label}@'''
 }}}
 {{{#!wiki style="padding:10px;max-width:100%;font-size:0.8em;letter-spacing:-0.8px;background-color:#040404;color:#F0F0F2"
-${extra}@${key}@
+${extra}@${key}|그림=7%@
 }}}
 }}}
 }}}
@@ -33,13 +48,11 @@ ${extra}@${key}@
 
 // 상성의 "상호작용 대상 직업" 줄
 const targetRow = (key) => `{{{#!if ${key} 대상 != null
-{{{#!wiki style="margin-bottom:6px"
-{{{#!wiki style="color:#fff;font-size:0.9em"
+{{{#!wiki style="margin-bottom:2px"
+{{{#!wiki style="padding-left:10px;color:#fff;font-size:0.9em"
 '''상호작용 대상 직업'''
 }}}
-{{{#!wiki style="padding:4px 6px;background-color:#0F0F0F;font-size:0.8em"
-@${key} 대상@
-}}}
+@${key} 대상|대상줄@
 }}}
 }}}
 `;
@@ -61,8 +74,8 @@ ${sections}
 
 // 대사 틀의 제목 칸 하나
 const voiceSection = (n, def) => `{{{#!if 제목${n} != null
-{{{#!wiki style="margin-top:4px;border:1px solid @색=#b20001@;border-radius:6px;background:#0F0F0F;overflow:hidden;text-align:left"
-{{{#!wiki style="padding:0px 10px;background:@색=#b20001@;color:#FFFFFF"
+{{{#!wiki style="margin-top:4px;border:1px solid @색|팀:포인트@;border-radius:6px;background:#0F0F0F;overflow:hidden;text-align:left"
+{{{#!wiki style="padding:0px 10px;background:@색|팀:포인트@;color:#FFFFFF"
 '''@제목${n}=${def}@'''
 }}}
 {{{#!wiki style="padding:10px;font-size:0.78em;letter-spacing:-0.8px;color:#F0F0F2"
@@ -70,6 +83,30 @@ const voiceSection = (n, def) => `{{{#!if 제목${n} != null
   * 대사@
 }}}
 }}}
+}}}`;
+
+// 스킬 / 듀얼 스킬 표: 팀 색 제목 + (아이콘 | 설명) 줄들 + 접어 둔 고티어 특성
+const skillTable = (title) => `{{{#!wiki style="clear:both"
+||<tablewidth=100%><tablebgcolor=#100503><tablecolor=#ffffff><tablebordercolor=@색|팀:포인트@><-2><bgcolor=@색|팀:포인트@><:> '''@제목=${title}@''' ||
+@스킬|스킬줄@
+{{{#!if 고티어1 != null
+||<-2><nopad><bgcolor=@색|팀:포인트@><:>
+{{{#!folding '''( @고티어 제목=그 외 사용할 수 있는 고티어 특성@ [ 펼치기 · 접기 ] )'''
+${[1, 2, 3, 4, 5, 6].map((n) => `{{{#!if 고티어${n} != null
+{{{#!wiki style="margin:0"
+||<tablewidth=100%><tablebgcolor=#100503><tablecolor=#ffffff><-2><bgcolor=@고티어${n} 색|팀:고티어@><:> {{{@고티어${n} 글자색|팀:고티어글자@ '''@고티어${n} 제목=공용 고티어 특성@'''}}} ||
+@고티어${n}|스킬줄@
+}}}
+}}}`).join('\n')}
+}}}
+||
+}}}
+}}}`;
+
+// 추천 옵션 / 추천 조합 표
+const optionTable = (title, key, width) => `{{{#!wiki style="clear:both;width:${width};margin:0 auto"
+||<tablewidth=100%><tablebgcolor=#100503><tablecolor=#ffffff><tablebordercolor=@색|팀:포인트@><-2><bgcolor=@색|팀:포인트@><:> '''@제목=${title}@''' ||
+@${key}|${key}줄@
 }}}`;
 
 /* ----------------------------------------------------------- 기본 틀 */
@@ -136,11 +173,11 @@ export const BUILTIN = {
 {{{#!wiki style="align-self:flex-start;padding:0px 15px;margin:18px 5px 5px;text-align:center"
 '''{{{+2 {{{#ffffff @이름=이름@}}}}}}{{{#ffffff /}}}{{{-2 {{{#ffffff @영문=Name@}}}}}}'''
 }}}
-{{{#!wiki style="flex:none;align-self:flex-start;margin:5px 5px 5px auto;width:34px;height:33px;border-radius:50px;background-color:@포인트=#b20001@"
+{{{#!wiki style="flex:none;align-self:flex-start;margin:5px 5px 5px auto;width:34px;height:33px;border-radius:50px;background-color:@포인트|팀:포인트@"
 }}}
 }}}
 {{{#!wiki style="background-color:#16151A;color:#ECE8E1"
-{{{#!wiki style="border:12px solid @일러스트테두리=#7E2321@;background-color:#000000"
+{{{#!wiki style="border:12px solid @일러스트테두리|팀:일러스트@;background-color:#000000"
 {{{#!wiki style="min-height:120px"
 [[파일:@일러스트@|width=100%]]
 }}}
@@ -155,7 +192,7 @@ export const BUILTIN = {
 }}}
 }}}
 {{{#!wiki style="padding:6px 10px 6px 10px;font-size:0.9em;letter-spacing:-0.8px;background-color:#040404;color:#F0F0F2;text-align:left"
-{{{#!wiki style="display:inline-block;width:20%;border-radius:3px;background-color:@포인트=#b20001@;color:#fff;text-align:center"
+{{{#!wiki style="display:inline-block;width:20%;border-radius:3px;background-color:@포인트|팀:포인트@;color:#fff;text-align:center"
 '''@항목=성우정보@'''
 }}}
 {{{#!wiki style="margin:2px 30px"
@@ -166,6 +203,29 @@ export const BUILTIN = {
 }}}
 }}}
 }}}`,
+
+  // 개요: 왼쪽 팀 색 띠 + 인용문 + 소제목/내용
+  '틀:개요': `{{{#!wiki style="clear:both"
+||<tablewidth=100%><tablebgcolor=#050100><tablecolor=#ffffff><tablebordercolor=#ffffff><bgcolor=@색|팀:포인트@><nopad><width=9><|2> ||<(> {{{+2 '''@인용="인용문"@'''}}} ||
+||<color=#d4cccc>
+{{{#!wiki style="text-align:left"
+{{{#!if 소제목 != null
+'''@소제목=소제목@'''
+}}}
+@내용=내용@
+}}}
+||
+}}}`,
+
+  // 스킬: 팀 색 제목 + (회색 상자 아이콘 | 설명) 줄들 + 접어 둔 고티어 특성 (넘긴 것만 보임, 스킬 사이는 ----)
+  '틀:스킬': skillTable('능력 및 설명'),
+  // 듀얼 스킬: 같은 표에 제목만 다름
+  '틀:듀얼 스킬': skillTable('전용 고유 특성'),
+
+  // 추천 옵션: 순위마다 옵션 카드들
+  '틀:추천 옵션': optionTable('추천 옵션', '옵션', '100%'),
+  // 추천 조합: 조합 이름 + 카드들을 + 로 이음 (원본처럼 가운데 70% 너비)
+  '틀:추천 조합': optionTable('추천조합', '조합', '70%'),
 
   // 성능: 초록 "장점" / 빨강 "단점" 표
   '틀:성능': `{{{#!wiki style="clear:both"
@@ -201,7 +261,7 @@ export const BUILTIN = {
 {{{#!wiki style="display:flex;justify-content:space-between;align-items:flex-start;padding:5px 5px 0px 10px;letter-spacing:-0.8px"
 {{{#e6b058 '''@머리말=VOICE@'''}}}
 {{{#!if 스킨 != null
-{{{#!wiki style="padding:0px 10px;border-radius:2px;color:#0a477d;background:#FFBBBC;font-size:0.76em"
+{{{#!wiki style="padding:0px 10px;border-radius:2px;color:@배지글자색|팀:배지글자@;background:@배지색|팀:배지@;font-size:0.76em"
 @스킨@
 }}}
 }}}
@@ -213,6 +273,80 @@ ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => voiceSection(n, ['게임시작', '능력 �
 }}}`,
 };
 
+/** 틀 예시에서 그림이 들어갈 자리를 알려 주는 문구. 지우지 않고 저장해도 문서 화면에는 안 나옴 */
+export const IMAGE_HINT = '(여기를 지우고 이미지 삽입)';
+const stripHints = (text) => text.split('\n').map((l) => (l.includes(IMAGE_HINT) ? l.replace(/\(여기를 지우고 이미지 삽입\)[ \t]*/g, '') : l)).join('\n');
+
+/** 새 문서 양식: 팀에 맞춘 직업 문서 전체 (편집 페이지의 "마피아팀 / 시민팀 / 교주팀 문서" 버튼) */
+export function teamDocument(team, title) {
+  const name = title.replace(/\s*\([^)]*\)\s*$/, '');
+  const citizen = team === '시민팀';
+  const strong = { 시민팀: '파란색', 교주팀: '노란색' }[team] || '붉은색';
+  return `[include(틀:관련 문서, 제목=마피아, 강조=42, 문서=마피아42)]
+[include(틀:직업 목록, 제목=마피아, 강조=42)]
+[include(틀:직업 정보
+이름=${name}
+영문=Name
+팀=${team}
+정보=나이/키
+대사="대사가 들어가는 자리"
+아이콘=${IMAGE_HINT}
+일러스트=${IMAGE_HINT}
+카드=${IMAGE_HINT}
+클래식=
+내용=성우 이름
+)]
+[목차]
+# 개요
+[include(틀:개요
+인용="인용문이 들어가는 자리"
+소제목=${name}의 스토리
+내용=스토리 내용
+)]
+# 스킬
+[include(틀:스킬
+제목=능력 및 설명
+스킬=
+${IMAGE_HINT} '''[스킬 이름]''' 스킬 설명
+----
+${IMAGE_HINT} '''[스킬 이름]''' 스킬 설명
+)]
+## 듀얼 스킬
+ * 스킬 사진을 누르면 스킬 설명으로 이동합니다.
+[include(틀:듀얼 스킬
+제목=${name} 전용 고유 특성
+스킬=
+${IMAGE_HINT} '''[특성 이름]''' 특성 설명
+고티어 제목=그 외 ${name} 문서에서 볼 수 있는 고티어 특성
+고티어1 제목=${citizen ? '시민팀' : '마피아팀&교주팀'} 공용 고티어 특성
+고티어1=
+${IMAGE_HINT} '''[특성 이름]''' 특성 설명
+고티어2 제목=전 직업 공용 고티어 특성
+고티어2=
+${IMAGE_HINT} '''[특성 이름]''' 특성 설명
+)]
+ * ${strong} 글자의 옵션은 ${name} 능력과 특히 잘 어울리는 옵션입니다.
+${EXAMPLES['틀:추천 옵션']}
+### 추천 조합
+${EXAMPLES['틀:추천 조합']}
+# 직업 설명
+직업 설명
+# 총평
+## 성능
+${EXAMPLES['틀:성능']}
+## 직업별 상호작용
+${EXAMPLES['틀:직업별 상호작용'].replace('이름=이름', '이름=' + name)}
+## 상성
+${EXAMPLES['틀:상성'].replace('이름=이름', '이름=' + name)}
+# 역사
+역사
+# 대사
+${EXAMPLES['틀:대사']}
+# 기타
+ * 기타 내용
+`;
+}
+
 /* 편집기의 "틀" 메뉴에서 넣는 예시 (여러 줄 틀은 예시가 있어야 쓰기 편함) */
 export const EXAMPLES = {
   '틀:관련 문서': '[include(틀:관련 문서, 제목=마피아, 강조=42, 문서=마피아42)]',
@@ -223,11 +357,54 @@ export const EXAMPLES = {
 팀=시민팀
 정보=23세/157cm
 대사="대사가 들어가는 자리"
-아이콘=
-일러스트=
-카드=
+아이콘=${IMAGE_HINT}
+일러스트=${IMAGE_HINT}
+카드=${IMAGE_HINT}
 클래식=O
 내용=성우 이름
+)]`,
+  '틀:개요': `[include(틀:개요
+인용="인용문이 들어가는 자리"
+소제목=소제목
+내용=내용
+)]`,
+  '틀:스킬': `[include(틀:스킬
+제목=능력 및 설명
+스킬=
+${IMAGE_HINT} '''[스킬 이름]''' 스킬 설명
+----
+${IMAGE_HINT} '''[스킬 이름]''' 스킬 설명
+)]`,
+  '틀:듀얼 스킬': `[include(틀:듀얼 스킬
+제목=전용 고유 특성
+스킬=
+${IMAGE_HINT} '''[특성 이름]''' 특성 설명
+----
+${IMAGE_HINT} '''[특성 이름]''' 특성 설명
+고티어 제목=그 외 사용할 수 있는 고티어 특성
+고티어1 제목=팀 공용 고티어 특성
+고티어1=
+${IMAGE_HINT} '''[특성 이름]''' 특성 설명
+고티어2 제목=전 직업 공용 고티어 특성
+고티어2=
+${IMAGE_HINT} '''[특성 이름]''' 특성 설명
+)]`,
+  '틀:추천 옵션': `[include(틀:추천 옵션
+옵션=
+1순위
+${IMAGE_HINT} 옵션 이름 | 강조
+${IMAGE_HINT} 옵션 이름 | 공용
+----
+2순위
+${IMAGE_HINT} 옵션 이름 | 팀
+${IMAGE_HINT} 옵션 이름 | 공용
+)]`,
+  '틀:추천 조합': `[include(틀:추천 조합
+조합=
+조합 이름
+${IMAGE_HINT} 옵션 이름
+${IMAGE_HINT} 옵션 이름 | 팀
+${IMAGE_HINT} 옵션 이름 | 공용
 )]`,
   '틀:성능': `[include(틀:성능
 장점=
@@ -239,18 +416,20 @@ export const EXAMPLES = {
 )]`,
   '틀:직업별 상호작용': `[include(틀:직업별 상호작용
 이름=이름
-일러스트=
+일러스트=${IMAGE_HINT}
 마피아팀=
-마피아를 대상으로 했을 때의 효과
+${IMAGE_HINT} 마피아를 대상으로 했을 때의 효과
 ----
-다른 효과
+${IMAGE_HINT} 다른 효과
 시민팀=
-시민을 대상으로 했을 때의 효과
+${IMAGE_HINT} 시민을 대상으로 했을 때의 효과
 )]`,
   '틀:상성': `[include(틀:상성
 이름=이름
-일러스트=
-매우 우세 대상=직업1 · 직업2
+일러스트=${IMAGE_HINT}
+매우 우세 대상=
+${IMAGE_HINT} 직업1
+${IMAGE_HINT} 직업2
 매우 우세=
 {{{#4630ab '''[직업1]'''}}} 설명
 ----
@@ -312,11 +491,185 @@ function applyIf(text, params, showAll) {
  */
 export const filePath = (v) => String(v ?? '').trim().replace(/^\[\[파일:([^|\]]*)(?:\|[^\]]*)?\]\]$/, '$1').trim();
 
-export function applyParams(text, params = {}, { showAll = false } = {}) {
+/**
+ * 설명 칸(@키|그림=7%@)의 값 다듬기: 줄 맨 앞의 그림을 글 왼쪽의 작은 아이콘으로 만듦
+ *  - [[파일:경로]] 또는 경로만 적어도 되고, 크기를 안 적었으면 칸 너비의 7% (원본과 같음)
+ *  - 그림만 있는 줄이면 바로 다음 줄의 글과 한 줄로 이음
+ */
+const ICON_RE = /^\s*(?:\[\[파일:([^|\]]+)(?:\|([^\]]*))?\]\]|((?:uploads\/|img\/|https?:\/\/)\S+?\.(?:png|jpe?g|gif|webp|svg))(?=\s|$))[ \t]*(.*)$/i;
+export function iconText(text, width) {
+  const lines = String(text).split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = ICON_RE.exec(lines[i]);
+    if (!m) { out.push(lines[i]); continue; }
+    const opts = (m[2] || '').split('&').filter(Boolean);
+    if (!opts.some((o) => /^\s*(width|height)\s*=/.test(o))) opts.unshift('width=' + width);
+    let rest = m[4];
+    const next = lines[i + 1];
+    // 다음 줄이 보통 글일 때만 이음 (구분선, 목록, 표, 블록, 다른 그림은 그대로 둠)
+    if (!rest && next && !/^(\s|----|\|\||>|#|\{\{\{(#!|$))/.test(next) && !ICON_RE.test(next)) { rest = next; i++; }
+    out.push(`[[파일:${(m[1] || m[3]).trim()}|${opts.join('&')}]] ${rest}`.trimEnd());
+  }
+  return out.join('\n');
+}
+
+/**
+ * 상성의 "상호작용 대상 직업" 줄(@키|대상줄@): 아이콘 밑에 직업 이름이 있는 45px 칸을 나란히 놓음
+ *  - 한 줄에 하나씩 "[[파일:…]] 직업 이름" (한 줄에 이어 써도 그림마다 칸이 나뉨)
+ *  - [[문서|[[파일:…]]]] 로 쓰면 아이콘을 눌렀을 때 그 문서로 이동
+ *  - 그림이 하나도 없으면 이름만 글자로 나옴
+ */
+const TARGET_IMG = /\[\[[^[\]|]+\|\[\[파일:[^\]]+\]\]\]\]|\[\[파일:[^\]]+\]\]|(?<!\S)(?:uploads\/|img\/)\S+?\.(?:png|jpe?g|gif|webp|svg)(?!\S)/gi;
+/**
+ * 그림과 이름을 짝지음 (추천 옵션, 추천 조합, 상성 대상에서 사용). 줄 목록 → [{ img, text }]
+ *  - "그림 이름" / "이름 그림" 처럼 한 줄에 있으면 그대로 한 칸
+ *  - 그림만 있는 줄은 이름만 있는 줄과 순서대로 짝지음 (그림이 먼저면 다음 이름, 이름이 먼저면 앞의 이름)
+ */
+function pairImages(lines) {
+  const out = [];
+  const waiting = []; // 아직 이름을 못 만난 그림
+  let nameFirst = null;
+  const flush = () => { while (waiting.length) out.push({ img: waiting.shift(), text: '' }); };
+  for (const line of lines) {
+    const imgs = line.match(TARGET_IMG) || [];
+    const parts = line.split(TARGET_IMG).map((s) => s.replace(/^[\s·,/]+|[\s·,/]+$/g, ''));
+    if (!imgs.length) {
+      nameFirst ??= true;
+      out.push({ img: waiting.shift() || '', text: line });
+    } else if (parts.every((s) => !s)) {
+      nameFirst ??= false;
+      for (const img of imgs) {
+        const empty = nameFirst && out.find((x) => !x.img);
+        if (empty) empty.img = img;
+        else waiting.push(img);
+      }
+    } else {
+      nameFirst ??= false;
+      flush();
+      if (imgs.length === 1) out.push({ img: imgs[0], text: parts.filter(Boolean).join(' ') });
+      else {
+        const before = parts[0] && !parts[parts.length - 1]; // "이름 그림 이름 그림"
+        if (parts[0] && !before) out.push({ img: '', text: parts[0] });
+        imgs.forEach((img, i) => out.push({ img, text: parts[before ? i : i + 1] }));
+      }
+    }
+  }
+  flush();
+  return out;
+}
+
+export function targetTiles(text) {
+  const lines = String(text).split('\n').map((l) => l.trim()).filter((l) => l && !/^-{4,9}$/.test(l));
+  if (!lines.some((l) => l.match(TARGET_IMG))) {
+    return `{{{#!wiki style="padding:4px 6px;background-color:#0F0F0F;font-size:0.8em"\n${lines.join(' · ')}\n}}}`;
+  }
+  const tile = ({ img, text: name }) => {
+    const link = /^\[\[([^[\]|]+)\|(\[\[파일:.*\]\])\]\]$/.exec(img);
+    const pic = img && `[[파일:${filePath(link ? link[2] : img)}|width=41]]`;
+    const icon = link ? `[[${link[1]}|${pic}]]` : pic;
+    return `{{{#!wiki style="flex:none;width:45px;padding:2px;text-align:center;line-height:1.5"\n${[icon, name].filter(Boolean).join('[br]')}\n}}}`;
+  };
+  return `{{{#!wiki style="display:flex;flex-wrap:wrap;background-color:#0F0F0F;font-size:0.7em"\n${pairImages(lines).map(tile).join('\n')}\n}}}`;
+}
+
+/**
+ * 추천 옵션 / 추천 조합 칸(@키|옵션줄@, @키|조합줄@)의 값을 표의 줄로 바꿈: ---- 로 나눈 덩어리 하나가 한 줄
+ *  - 덩어리의 첫 줄은 왼쪽 칸 이름(1순위, 기확유 …), 그다음은 한 줄에 카드 하나 "[[파일:…]] 이름"
+ *  - 이름 뒤에 | 를 쓰고 종류를 적음: 팀 = 팀 공용, 공용 = 전 직업 공용(안 적으면 직업 전용), 강조 = 이름을 팀 강조색으로
+ *  - [[문서|[[파일:…]]]] 로 쓰면 아이콘을 눌렀을 때 그 문서로 이동
+ */
+export function optionRows(text, theme, { combo = false } = {}) {
+  const card = ({ img, text: line }) => {
+    const [name, ...tags] = line.split(/\s*[|]\s*/).map((s) => s.trim());
+    const has = (k) => tags.some((x) => x.split(/[\s,]+/).includes(k));
+    const bar = has('공용') ? '#E0E0E2' : has('팀') ? theme.팀공용 : theme.포인트;
+    const link = /^\[\[([^[\]|]+)\|(\[\[파일:.*\]\])\]\]$/.exec(img);
+    const pic = img && `[[파일:${filePath(link ? link[2] : img)}|width=100%]]`;
+    const icon = link ? `[[${link[1]}|${pic}]]` : pic;
+    // 이름이 없으면(그림만 올렸을 때) 이름 칸을 뺌
+    const label = name && `{{{#!wiki style="padding:0 5px;border-radius:4px;font-size:0.88em;letter-spacing:-0.8px;background-color:#AEAFBF;color:${has('강조') ? theme.강조 : '#000000'}"
+${combo ? name : `'''${name}'''`}
+}}}`;
+    return `{{{#!wiki style="display:inline-block;width:130px;max-width:22.5%;margin:2px 2px 6px 2px;text-align:center"
+{{{#!wiki style="border-radius:0px 4px;background-color:#121212;background-image:linear-gradient(45deg, #121212 88%, transparent 88%), linear-gradient(270deg, ${bar} 4px, transparent 4px)"
+{{{#!wiki style="width:80%;margin:0 auto;padding:5px 0 6px"
+${icon}
+}}}
+${label}
+}}}
+}}}`;
+  };
+  const plus = `{{{#!wiki style="display:inline-block;vertical-align:30px;margin:0 5px"\n'''+'''\n}}}`;
+  return String(text).split(/^-{4,9}[ \t]*$/m).map((chunk) => {
+    const lines = chunk.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    // 왼쪽 칸 이름(1순위 …) = 처음 나오는 글자만 있는 줄. "옵션=" 바로 뒤에 그림을 올려서
+    // 그림이 순위보다 먼저 있거나, 순위 줄 끝에 그림이 붙어 있어도 됨 (그 그림은 첫 카드로)
+    let label = '';
+    const at = lines.findIndex((l) => l.replace(TARGET_IMG, '').trim());
+    if (at >= 0 && !lines[at].includes('|')) {
+      const m = /^(.*?)\s*((?:\[\[|uploads\/|img\/).*)?$/.exec(lines[at]);
+      const rest = m[2] || '';
+      if (!rest) label = lines.splice(at, 1)[0];
+      else if (m[1] && rest.match(TARGET_IMG) && !rest.replace(TARGET_IMG, '').trim()) { label = m[1]; lines[at] = rest; }
+      else if (m[1] && !rest.match(TARGET_IMG)) label = lines.splice(at, 1)[0];
+    }
+    const cards = pairImages(lines).map(card);
+    return `||<width=${combo ? 15 : 12}%><:>${label || ' '}||<${combo ? ':' : '('}>\n${cards.join('\n' + (combo ? plus + '\n' : ''))}\n||`;
+  }).filter(Boolean).join('\n');
+}
+
+/**
+ * 스킬 칸(@키|스킬줄@)의 값을 표의 줄로 바꿈: ---- 로 나눈 덩어리 하나가 스킬 하나
+ *  - 덩어리 맨 앞의 그림은 왼쪽 칸 아이콘(80px), 나머지는 오른쪽 설명
+ *  - [[문서|[[파일:…]]]] 처럼 쓰면 아이콘을 눌렀을 때 그 문서로 이동
+ *  - 아이콘이 하나도 없으면 왼쪽 칸 없이 설명만 나옴
+ */
+export function skillRows(text) {
+  const rows = String(text).split(/^-{4,9}[ \t]*$/m).map((s) => s.replace(/^(?:[ \t]*\n)+/, '').trimEnd()).filter(Boolean).map((chunk) => {
+    const nl = chunk.indexOf('\n');
+    let first = nl < 0 ? chunk : chunk.slice(0, nl);
+    const more = nl < 0 ? '' : chunk.slice(nl + 1);
+    let link = '';
+    const lm = /^\s*\[\[([^|\]]+)\|(\[\[파일:[^\]]+\]\])\]\](.*)$/.exec(first);
+    if (lm) { link = lm[1]; first = lm[2] + lm[3]; }
+    const m = ICON_RE.exec(first);
+    if (!m) return { icon: '', desc: chunk };
+    const opts = (m[2] || '').split('&').filter(Boolean);
+    if (!opts.some((o) => /^\s*width\s*=/.test(o))) opts.unshift('width=80');
+    const img = `[[파일:${(m[1] || m[3]).trim()}|${opts.join('&')}]]`;
+    return { icon: link ? `[[${link}|${img}]]` : img, desc: [m[4], more].filter((s) => s.trim()).join('\n') };
+  });
+  const hasIcon = rows.some((r) => r.icon);
+  return rows.map(({ icon, desc }) => {
+    const box = icon && `\n{{{#!wiki style="display:inline-block;border-radius:6px;margin-top:5%;margin-bottom:6px;background-color:#AEAFBF"\n${icon}\n}}}\n`;
+    return `${hasIcon ? `||<width=15%><:>${box || ' '}||<(>` : '||<-2><(>'}\n{{{#!wiki style="text-align:left"\n${desc}\n}}}\n||`;
+  }).join('\n');
+}
+
+export function applyParams(text, params = {}, { showAll = false, team = '' } = {}) {
+  const theme = themeOf(params['팀'] || team);
   const value = (k, def) => (Object.prototype.hasOwnProperty.call(params, k.trim()) ? params[k.trim()] : def ?? '');
   return applyIf(text, params, showAll)
+    // @키|팀:이름@ 자리: 직접 적은 색이 없으면 팀 색
+    .replace(/@([^@=|\n]{1,40})\|팀:([^@\n]{1,20})@/g, (m, k, slot) => {
+      if (params[k.trim()]) return params[k.trim()];
+      // 고티어 묶음 제목이 "전 직업 …" 이면 원본처럼 팀과 상관없이 금색
+      const n = /^고티어\d+/.exec(k);
+      if (n && /^전 직업/.test(params[n[0] + ' 제목'] || '')) return slot === '고티어' ? '#bd9a5c' : '#000000';
+      return theme[slot] || '';
+    })
     // [[파일:@키@…]] 자리: 값이 [[파일:…]] 이어도 경로만 넣음
     .replace(/\[\[파일:@([^@=\n]{1,40})(?:=([^@\n]*))?@/g, (m, k, def) => '[[파일:' + filePath(value(k, def)))
+    // @키|대상줄@ 자리: 아이콘 + 이름 칸들로
+    .replace(/@([^@=|\n]{1,40})\|대상줄@/g, (m, k) => targetTiles(value(k) || '직업 이름'))
+    // @키|옵션줄@, @키|조합줄@ 자리: 추천 옵션 / 추천 조합 카드로
+    .replace(/@([^@=|\n]{1,40})\|(옵션|조합)줄@/g, (m, k, kind) => optionRows(value(k) || (kind === '옵션' ? '1순위\n옵션 이름 | 강조\n옵션 이름 | 공용' : '조합 이름\n옵션 이름\n옵션 이름 | 공용'), theme, { combo: kind === '조합' }))
+    // @키|스킬줄@ 자리: 표의 줄들로
+    .replace(/@([^@=|\n]{1,40})\|스킬줄@/g, (m, k) => skillRows(value(k) || "'''[스킬 이름]''' 스킬 설명"))
+    // @키|그림=너비@ 자리: 줄 앞의 그림을 작은 아이콘으로
+    .replace(/@([^@=|\n]{1,40})\|그림=([\d.]+(?:%|px)?)@/g, (m, k, w) => iconText(value(k), w))
     .replace(/@([^@=\n]{1,40})(?:=([^@\n]*(?:\n[^@\n]*)*?))?@/g, (m, k, def) => {
     const key = k.trim();
     if (Object.prototype.hasOwnProperty.call(params, key)) return params[key];
@@ -328,11 +681,15 @@ export function applyParams(text, params = {}, { showAll = false } = {}) {
 export function paramList(text) {
   const map = new Map();
   for (const m of text.matchAll(/@([^@=\n]{1,40})(?:=([^@\n]*))?@/g)) {
-    const k = m[1].trim();
-    if (!map.has(k) || (map.get(k) === '' && m[2])) map.set(k, m[2] ?? '');
+    const [k, icon] = m[1].trim().split('|'); // "키|그림=7%" 의 7% 는 기본값이 아님
+    const def = icon ? '' : m[2] ?? '';
+    if (!map.has(k) || (map.get(k) === '' && def)) map.set(k, def);
   }
   return [...map];
 }
+
+/** 그림 경로만 넣는 칸 이름들 (아이콘, 일러스트, 로고, 카드 …) — 편집기의 이미지 올리기에서 사용 */
+export const IMAGE_KEYS = new Set(['카드', ...Object.values(BUILTIN).flatMap((t) => [...t.matchAll(/\[\[파일:@([^@=\n]{1,40})/g)].map((m) => m[1].trim()))]);
 
 /** 틀을 불러오는 [include(…)] 한 줄 만들기 */
 export function includeSnippet(title, text) {
@@ -348,6 +705,7 @@ const keepList = (v) => (/^\s+(\*|\d+\.)\s/.test(v) ? ' ' + v.trim() : v.trim())
 
 /** "틀:이름, 키=값, …" (또는 여러 줄 형식) → { title, params } */
 function parseInclude(body) {
+  body = stripHints(body);
   const lines = body.split('\n');
   const parts = [];
   let cur = '';
@@ -407,11 +765,14 @@ export function findIncludes(source) {
   }
 }
 
+/** 문서의 팀: 직업 정보 틀에 적은 팀= 값 */
+export const docTeam = (source) => findIncludes(source).find((x) => x.title === '틀:직업 정보')?.params['팀'] || '';
+
 /**
  * 원문 안의 [include(틀:…)] 를 틀 내용으로 바꿈 (틀 안의 틀도 최대 5단계까지).
  * getContent(title) → 문서 내용 문자열 또는 null
  */
-export async function expandIncludes(source, getContent, depth = 0, seen = []) {
+export async function expandIncludes(source, getContent, depth = 0, seen = [], team = docTeam(source)) {
   if (depth > 5 || !source.includes('[include(')) return source;
   let out = '';
   let i = 0;
@@ -424,8 +785,8 @@ export async function expandIncludes(source, getContent, depth = 0, seen = []) {
       if (raw == null) body = `[[${inc.title}]]`;
       else {
         // 틀의 분류는 불러온 문서에 붙이지 않음
-        const filled = applyParams(raw.replace(/\[\[분류:[^\]]*\]\]\n?/g, ''), inc.params);
-        body = await expandIncludes(filled, getContent, depth + 1, [...seen, inc.title]);
+        const filled = applyParams(raw.replace(/\[\[분류:[^\]]*\]\]\n?/g, ''), inc.params, { team });
+        body = await expandIncludes(filled, getContent, depth + 1, [...seen, inc.title], inc.params['팀'] || team);
       }
     }
     out += body;

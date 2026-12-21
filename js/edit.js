@@ -5,7 +5,7 @@ import { store, isAdmin, errorMessage } from './store.js';
 import { parse, esc, docHref, sectionRange } from './namumark.js';
 import { mountLayout, qs, toast, authReady, allDocs, bindDropdown, closeAllDropdowns } from './layout.js';
 import { bindContent } from './content.js';
-import { BUILTIN, expandIncludes, applyParams, contentFetcher, templateSnippet, fillJobLists, arrangeInfobox } from './templates.js';
+import { BUILTIN, IMAGE_KEYS, IMAGE_HINT, expandIncludes, applyParams, contentFetcher, templateSnippet, fillJobLists, arrangeInfobox, docTeam, teamDocument } from './templates.js';
 
 mountLayout({ sidebar: false });
 
@@ -53,7 +53,14 @@ function render(user) {
       js/config.js 와 firestore.rules 에 UID <code>${esc(user.uid)}</code> 를 추가하세요.</div>`;
   }
 
-  main.innerHTML = head + notice + `
+  // 새 문서면 팀별 양식을 고를 수 있게 함
+  const starter = can && (!doc || doc._deleted) && !title.startsWith('틀:') ? `<div class="doc-starter" data-testid="starter"><span>문서 양식</span>
+      <button class="btn team-mafia" type="button" data-team="마피아팀">마피아팀 문서</button>
+      <button class="btn team-citizen" type="button" data-team="시민팀">시민팀 문서</button>
+      <button class="btn team-cult" type="button" data-team="교주팀">교주팀 문서</button>
+      <button class="btn" type="button" data-team="">빈 문서</button></div>` : '';
+
+  main.innerHTML = head + notice + starter + `
     <div class="edit-tabs" role="tablist">
       <button class="edit-tab active" data-tab="raw" role="tab">${can ? 'RAW 편집' : 'RAW'}</button>
       <button class="edit-tab" data-tab="preview" role="tab" data-testid="preview-tab">미리보기</button>
@@ -75,6 +82,21 @@ function render(user) {
   ta.value = section && doc ? sectionText() : fullSource;
   bindTabs(ta);
   if (can) bindEditor(ta);
+  bindStarter(ta);
+}
+
+/** 새 문서 양식 버튼: 고른 팀의 양식으로 채움 (직접 쓴 내용이 있으면 먼저 물어봄) */
+function bindStarter(ta) {
+  let last = ta.value;
+  main.querySelectorAll('.doc-starter [data-team]').forEach((b) => (b.onclick = () => {
+    if (ta.value.trim() && ta.value !== last && !confirm('지금까지 쓴 내용을 지우고 양식으로 바꿀까요?')) return;
+    ta.value = last = b.dataset.team ? teamDocument(b.dataset.team, title) : '';
+    ta.dispatchEvent(new Event('input'));
+    main.querySelector('[data-tab=raw]').click();
+    ta.focus();
+    ta.setSelectionRange(0, 0);
+    ta.scrollTop = 0;
+  }));
 }
 
 function sectionText() {
@@ -94,7 +116,7 @@ function bindTabs(ta) {
       if (tb) tb.hidden = prev;
       if (prev) {
         pv.innerHTML = '<span class="muted">불러오는 중…</span>';
-        expandIncludes(ta.value, contentFetcher(store), 0, [title]).then((src) => {
+        expandIncludes(ta.value, contentFetcher(store), 0, [title], docTeam(ta.value) || (section ? docTeam(fullSource) : '')).then((src) => {
           const r = parse(title.startsWith('틀:') ? applyParams(src, {}, { showAll: true }) : src, { title });
           pv.innerHTML = r.html || '<span class="muted">(내용 없음)</span>';
           arrangeInfobox(pv);
@@ -115,19 +137,41 @@ function insert(ta, before, after = '', placeholder = '') {
   ta.dispatchEvent(new Event('input'));
 }
 
+/** 커서가 "(여기를 지우고 이미지 삽입)" 안이나 바로 옆에 있으면 그 문구 전체를 선택 */
+function selectHint(ta) {
+  const { selectionStart: s, selectionEnd: e, value } = ta;
+  const at = value.lastIndexOf(IMAGE_HINT, s);
+  if (at >= 0 && e <= at + IMAGE_HINT.length) { ta.setSelectionRange(at, at + IMAGE_HINT.length); return true; }
+  return false;
+}
+
+/** 여러 장을 올릴 때: 같은 틀 안에 남은 다음 안내 문구를 선택 */
+function selectNextHint(ta) {
+  const from = ta.selectionEnd;
+  const at = ta.value.indexOf(IMAGE_HINT, from);
+  const end = ta.value.indexOf('\n)]', from);
+  if (at >= 0 && (end < 0 || at < end)) ta.setSelectionRange(at, at + IMAGE_HINT.length);
+}
+
 async function uploadFiles(ta, files) {
   const imgs = [...files].filter((f) => /^image\/(png|jpe?g|gif|webp)$/.test(f.type));
   if (!imgs.length) return toast('PNG, JPG, GIF, WEBP 이미지만 올릴 수 있습니다.');
   const bar = main.querySelector('.upload-progress');
   bar.hidden = false;
+  let hinted = false;
   try {
     for (const f of imgs) {
       if (f.size > 10 * 1024 * 1024) { toast(`${f.name}: 10MB 이하만 올릴 수 있습니다.`); continue; }
       const path = await store.uploadImage(f);
-      // 틀 값 자리(예: "아이콘=" 바로 뒤)면 경로만, 그 밖에는 [[파일:…]] 로 넣음
+      // 안내 문구 자리면 문구를 그림으로 바꿈 (여러 장이면 다음 문구로 이어서)
+      if (hinted) selectNextHint(ta);
+      hinted = selectHint(ta) || hinted;
+      const picked = ta.value.slice(ta.selectionStart, ta.selectionEnd) === IMAGE_HINT;
+      if (picked) ta.setRangeText('', ta.selectionStart, ta.selectionEnd, 'end');
+      // 틀의 그림 칸(예: "아이콘=" 바로 뒤)이면 경로만, 본문이나 글 칸(예: "마피아팀=")이면 [[파일:…]] 로 넣음
       const line = ta.value.slice(ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1, ta.selectionStart);
-      const inParam = /(^|,)\s*[^\s=,[\]{}|]{1,40}=\s*$/.test(line);
-      insert(ta, inParam ? path : `[[파일:${path}]]`);
+      const key = /(?:^|,)\s*([^=,[\]{}|]{1,40})=\s*$/.exec(line)?.[1].trim();
+      insert(ta, IMAGE_KEYS.has(key) ? path : `[[파일:${path}]]`);
       toast(`이미지를 올렸습니다: ${f.name}`);
     }
   } catch (e) {
@@ -144,6 +188,8 @@ function bindEditor(ta) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); main.querySelector('.edit-footer').requestSubmit(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); insert(ta, "'''", "'''", '굵은 글씨'); }
   });
+  // 안내 문구를 누르면 문구 전체를 선택 → 바로 그림을 올리거나 지울 수 있음
+  ta.addEventListener('click', () => { if (ta.selectionStart === ta.selectionEnd) selectHint(ta); });
   const fileInput = main.querySelector('input[type=file]');
   main.querySelectorAll('.tool-btn[data-tool]').forEach((b) => {
     const t = TOOLS.find((x) => x[0] === b.dataset.tool);

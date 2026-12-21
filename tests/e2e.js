@@ -8,7 +8,10 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const PORT = 5599;
+// PART=view|edit|mobile 로 나눠 동시에 돌릴 수 있음 (그때는 PORT와 스크린샷 폴더를 서로 다르게)
+const PART = process.env.PART || '';
+let group = 'view';
+const PORT = Number(process.env.PORT) || 5599;
 const BASE = `http://localhost:${PORT}/`;
 const OUT = path.resolve(process.argv[2] || path.join(__dirname, 'out'));
 fs.mkdirSync(OUT, { recursive: true });
@@ -39,6 +42,7 @@ const MOCK = {
 let passed = 0, failed = 0;
 const results = [];
 async function test(name, fn) {
+  if (PART && PART !== group) return;
   try { await fn(); passed++; results.push(`  ✔ ${name}`); }
   catch (e) { failed++; results.push(`  ✘ ${name}\n      ${String(e.message).split('\n')[0]}`); }
 }
@@ -138,6 +142,155 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     assert(icon && icon.endsWith('/wiki-images/uploads/icon.png') && !icon.includes('%5B'), 'icon src ' + srcs.join(' '));
     assert(!(await p2.textContent('.wiki-content')).includes('[[파일:'), 'no raw markup');
     await p2.close();
+  });
+  await test('스킬 틀: 아이콘 칸 + 설명 칸, 접어 둔 고티어 특성 (칸 안의 표)', async () => {
+    const root = page.locator('.wiki-content table', { hasText: '능력 및 설명' }).first();
+    const r = await root.evaluate((t) => [...t.rows].map((x) => [...x.cells].map((c) => [c.colSpan, getComputedStyle(c).backgroundColor, c.textContent.trim().slice(0, 9)].join())));
+    assert(r.length === 4 && r[0].join() === '2,rgb(178, 0, 1),능력 및 설명', JSON.stringify(r));
+    assert(r[1].length === 2 && r[1][1].endsWith('[능력] 첫 번째'.slice(0, 9)) && r[2].length === 2, JSON.stringify(r));
+    assert(await root.locator('tr').nth(2).locator('td').first().locator('a[data-title="예시 게임"] img').count() === 1, 'icon link');
+    const g = await root.locator('img').first().evaluate((i) => { const b = i.closest('div[style*="inline-block"]'); const s = getComputedStyle(b); return [i.offsetWidth, b.offsetWidth, s.backgroundColor, s.borderRadius].join('|'); });
+    assert(g === '80|80|rgb(174, 175, 191)|6px', 'icon box ' + g);
+    const inner = root.locator('table');
+    assert(await inner.count() === 2 && !(await inner.first().isVisible()), 'folded');
+    await root.locator('.wiki-folding-title').click();
+    await page.waitForTimeout(450);
+    assert(await inner.first().isVisible(), 'unfolded');
+    assert((await inner.nth(1).locator('li').count()) === 2 && (await inner.nth(1).locator('tr').count()) === 3, 'list + rows in inner table');
+    await root.screenshot({ path: path.join(OUT, 'mine-skill.png') });
+    await root.locator('.wiki-folding-title').click();
+    await page.waitForTimeout(450);
+  });
+  await test('팀 색: 직업 정보의 팀= 하나로 문서 전체 색이 바뀜 (마피아팀 빨강 / 시민팀 파랑 / 교주팀 황토)', async () => {
+    for (const [team, want] of [['마피아팀', { point: 'rgb(178, 0, 1)', illust: 'rgb(126, 35, 33)', high: 'rgb(255, 5, 0)', highText: 'rgb(0, 0, 0)', badge: 'rgb(255, 187, 188)' }], ['시민팀', { point: 'rgb(0, 40, 232)', illust: 'rgb(40, 61, 115)', high: 'rgb(0, 0, 255)', highText: 'rgb(212, 212, 212)', badge: 'rgb(215, 223, 242)' }], ['교주팀', { point: 'rgb(181, 168, 136)', illust: 'rgb(166, 162, 29)', high: 'rgb(255, 5, 0)', highText: 'rgb(0, 0, 0)', badge: 'rgb(247, 236, 208)' }]]) {
+      const p2 = await newPage();
+      await p2.goto(BASE + 'index.html');
+      const src = await p2.evaluate(async (t) => (await import('./js/templates.js')).teamDocument(t, '색 예시(마피아42)'), team);
+      await p2.addInitScript((c) => { window.__WIKI_MOCK__.docs['색 예시'] = { ...window.__WIKI_MOCK__.docs['대문'], title: '색 예시', content: c }; }, src);
+      await p2.goto(doc('색 예시'));
+      await ready(p2);
+      const r = await p2.evaluate(() => {
+        const css = (e, k) => getComputedStyle(e)[k];
+        const root = document.querySelector('.wiki-content');
+        const td = (t) => [...root.querySelectorAll('td')].filter((e) => e.textContent.trim() === t)[0];
+        const box = root.querySelector('div[style*="width:500px"]');
+        const voice = [...root.querySelectorAll('strong')].find((e) => e.textContent === '게임시작').closest('div[style*="background"]');
+        const high = [...root.querySelectorAll('td')].find((e) => /^(마피아|시민)팀.*공용/.test(e.textContent.trim()));
+        const all = td('전 직업 공용 고티어 특성');
+        return {
+          point: [box.querySelector('div[style*="height:33px"]'), [...box.querySelectorAll('strong')].find((e) => e.textContent === '성우정보').closest('div[style*="width:20%"]'), root.querySelector('td[rowspan="2"]'), td('능력 및 설명'), td('색 예시 전용 고유 특성'), td('추천 옵션'), td('추천조합'), voice].map((e) => css(e, 'backgroundColor')),
+          border: css(td('능력 및 설명').closest('table'), 'borderTopColor'),
+          illust: css(box.querySelector('div[style*="12px solid"]'), 'borderTopColor'),
+          high: css(high, 'backgroundColor'), highText: css(high.querySelector('strong'), 'color'),
+          all: css(all, 'backgroundColor') + css(all.querySelector('strong'), 'color'),
+          badge: css([...root.querySelectorAll('div')].filter((e) => e.textContent.trim() === '보이스 스킨').pop().closest('div[style*="background"]'), 'backgroundColor'),
+          bar: root.querySelector('td[rowspan="2"]').offsetWidth <= 10 && css(root.querySelector('td[rowspan="2"]').nextElementSibling, 'textAlign') === 'left',
+          left: /@|#!if|include\(/.test(root.textContent),
+        };
+      });
+      assert(r.point.length === 8 && [...r.point, r.border].every((c) => c === want.point), team + ' ' + JSON.stringify(r));
+      for (const k of ['illust', 'high', 'highText', 'badge']) assert(r[k] === want[k], `${team} ${k} ${r[k]}`);
+      assert(r.all === 'rgb(189, 154, 92)rgb(0, 0, 0)' && !r.left && r.bar, team + ' ' + JSON.stringify(r));
+      await p2.screenshot({ path: path.join(OUT, `mine-team-${{ 시민팀: 'citizen', 교주팀: 'cult' }[team] || 'mafia'}.png`), fullPage: true });
+      await p2.context().close();
+    }
+  });
+  await test('상호작용/상성 설명 왼쪽 아이콘 (칸 너비의 7%, 글과 같은 줄)', async () => {
+    const W = 'img/mafia42-classic.webp';
+    const src = `[include(틀:직업별 상호작용\n이름=이름\n마피아팀=${W}\n경로만 적은 설명\n----\n[[파일:${W}]]바로 붙인 설명\n----\n[[파일:${W}|width=20]] 크기 정한 설명\n시민팀=\n[[파일:${W}]]\n윗줄에 그림\n)]\n[include(틀:상성\n이름=이름\n균형=\n[[파일:${W}]] 상성 설명\n)]`;
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const p2 = await newPage(viewport);
+      await p2.addInitScript((c) => { window.__WIKI_MOCK__.docs['아이콘 예시'] = { ...window.__WIKI_MOCK__.docs['대문'], title: '아이콘 예시', content: c }; }, src);
+      await p2.goto(doc('아이콘 예시'));
+      await ready(p2);
+      await p2.waitForFunction(() => document.querySelectorAll('.wiki-content img.wiki-image.loaded').length >= 5);
+      const r = await p2.$$eval('.wiki-content img.wiki-image', (els) => els.map((i) => {
+        const p = i.closest('.wiki-paragraph'); const b = i.getBoundingClientRect();
+        const t = document.createRange(); t.selectNodeContents(i.parentElement.nextSibling); const c = t.getClientRects()[0];
+        return { ratio: b.width / p.getBoundingClientRect().width, w: b.width, right: c.left >= b.right, same: c.top < b.bottom && c.bottom > b.top, text: p.textContent.trim() };
+      }));
+      assert(r.length === 5 && r.every((x) => x.right && x.same), JSON.stringify(r));
+      assert(r.every((x, i) => (i === 2 ? x.w === 20 : Math.abs(x.ratio - 0.07) < 0.002)), 'width ' + JSON.stringify(r));
+      assert(!(await p2.textContent('.wiki-content')).includes('.webp'), 'path shown as text');
+      await p2.locator('.wiki-content').screenshot({ path: path.join(OUT, `mine-icon-${viewport.width}.png`) });
+      await p2.context().close();
+    }
+  });
+  await test('상성 대상 직업: 아이콘 + 이름 칸 (45px), 일러스트, 설명 아이콘을 같이', async () => {
+    const W = 'img/mafia42-classic.webp';
+    const src = `[include(틀:상성\n이름=이름\n일러스트=[[파일:${W}]]\n매우 우세 대상=\n[[파일:${W}]] 테러리스트\n${W} 마술사\n[[예시 게임|[[파일:${W}]]]] 판사\n매우 우세=\n[[파일:${W}]] 설명\n우세 대상=[[파일:${W}]] 군인 · [[파일:${W}]] 연인\n우세=설명\n균형 대상=\n의사\n간호사\n균형=설명\n불리 대상=${Array(12).fill(`[[파일:${W}]]`).join('')}\n불리=설명\n)]`;
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const p2 = await newPage(viewport);
+      await p2.addInitScript((c) => { window.__WIKI_MOCK__.docs['대상 예시'] = { ...window.__WIKI_MOCK__.docs['대문'], title: '대상 예시', content: c }; }, src);
+      await p2.goto(doc('대상 예시'));
+      await ready(p2);
+      await p2.waitForFunction(() => document.querySelectorAll('.wiki-content img.wiki-image.loaded').length === 19);
+      const r = await p2.evaluate(() => {
+        const rows = [...document.querySelectorAll('.wiki-content div[style*="flex-wrap"]')];
+        return {
+          rows: rows.map((x) => [...x.children].map((t) => t.textContent.trim()).join('/')),
+          sizes: [...new Set(rows.flatMap((x) => [...x.children].map((t) => t.offsetWidth + ':' + t.querySelector('img').offsetWidth)))].join(),
+          below: rows[0].children[0].querySelector('img').getBoundingClientRect().bottom,
+          link: rows[0].children[2].querySelector('a')?.dataset.title,
+          text: document.querySelector('.wiki-content').textContent,
+          over: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      assert(r.rows.slice(0, 2).join(' ') === '테러리스트/마술사/판사 군인/연인' && r.rows.length === 3, JSON.stringify(r.rows));
+      assert(r.sizes === '45:41' && r.link === '예시 게임' && r.over <= 0, JSON.stringify(r));
+      assert(r.text.includes('의사 · 간호사') && !r.text.includes('.webp'), 'text only targets');
+      await p2.locator('.wiki-content').screenshot({ path: path.join(OUT, `mine-target-${viewport.width}.png`) });
+      await p2.context().close();
+    }
+  });
+  await test('추천 옵션 / 추천 조합: 카드 크기, 종류별 띠 색, 강조 글자, + 표시', async () => {
+    const W = 'img/mafia42-classic.webp';
+    const src = `[include(틀:추천 옵션\n팀=시민팀\n옵션=\n1순위\n[[파일:${W}]] 기밀 | 강조\n[[예시 게임|[[파일:${W}]]]] 유품 | 팀\n${W} 확성기 | 공용 강조\n----\n2순위\n[[파일:${W}]][[파일:${W}]]\n)]\n[include(틀:추천 조합\n팀=교주팀\n조합=\n기확유\n[[파일:${W}]] 기밀\n[[파일:${W}]] 확성기 | 공용\n[[파일:${W}]] 유언 | 강조\n)]`;
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const p2 = await newPage(viewport);
+      await p2.addInitScript((c) => { window.__WIKI_MOCK__.docs['옵션 예시'] = { ...window.__WIKI_MOCK__.docs['대문'], title: '옵션 예시', content: c }; }, src);
+      await p2.goto(doc('옵션 예시'));
+      await ready(p2);
+      await p2.waitForFunction(() => document.querySelectorAll('.wiki-content img.wiki-image.loaded').length === 8);
+      const r = await p2.evaluate(() => [...document.querySelectorAll('.wiki-content table')].map((t) => ({
+        rows: [...t.rows].map((x) => [...x.cells].map((c) => c.textContent.trim()).join('/')),
+        cards: [...t.querySelectorAll('div[style*="270deg"]')].map((c) => { const n = c.lastElementChild; /* 이름 칸 */ return [c.offsetWidth, /270deg, (rgb\([^)]*\))/.exec(getComputedStyle(c).backgroundImage)[1], getComputedStyle(n).color, (c.querySelector('img').offsetWidth / c.offsetWidth).toFixed(1)].join('|'); }),
+        link: t.querySelector('a')?.dataset.title, w: t.offsetWidth / document.querySelector('.wiki-content').clientWidth,
+        line: new Set([...t.rows[1].querySelectorAll('div[style*="270deg"]')].map((c) => Math.round(c.getBoundingClientRect().top))).size,
+      })));
+      const [o, c] = r; const W1 = viewport.width === 1440;
+      assert(o.rows.join(' ') === '추천 옵션 1순위/기밀유품확성기 2순위/' && c.rows.join(' ') === '추천조합 기확유/기밀+확성기+유언', JSON.stringify(r));
+      assert(o.cards.every((x) => x.endsWith('|0.8')) && (!W1 || o.cards.every((x) => x.startsWith('130|'))) && o.line === 1 && (!W1 || c.line === 1), JSON.stringify(r));
+      assert(o.cards[0].includes('rgb(0, 40, 232)|rgb(0, 0, 255)') && o.cards[1].includes('rgb(0, 0, 255)|rgb(0, 0, 0)') && o.cards[2].includes('rgb(224, 224, 226)|rgb(0, 0, 255)'), 'option colors ' + JSON.stringify(o.cards));
+      assert(c.cards[0].includes('rgb(181, 168, 136)|rgb(0, 0, 0)') && c.cards[2].includes('rgb(255, 204, 0)') && o.link === '예시 게임' && Math.abs(c.w - 0.7) < 0.01, 'combo ' + JSON.stringify(c));
+      assert(await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no overflow');
+      await p2.locator('.wiki-content').screenshot({ path: path.join(OUT, `mine-option-${viewport.width}.png`) });
+      await p2.context().close();
+    }
+  });
+  await test('추천 옵션 / 상성 대상: 그림을 어디에 올려도 이름과 짝이 맞음', async () => {
+    const A = '[[파일:img/a.webp]]', B = '[[파일:img/b.webp]]';
+    const r = await page.evaluate(async ([A, B]) => {
+      const { optionRows, targetTiles, TEAM_THEME } = await import('./js/templates.js');
+      const { parse } = await import('./js/namumark.js');
+      const show = (src) => { const d = document.createElement('div'); d.innerHTML = parse(src, { title: 't' }).html; return d; };
+      const pic = (e) => (e.querySelector('img')?.getAttribute('src') || '-').replace(/.*\/|\.webp/g, '');
+      const opt = (t) => [...show(optionRows(t, TEAM_THEME.시민팀)).querySelectorAll('tr')].map((x) => x.cells[0].textContent.trim() + '>' + [...x.querySelectorAll('div[style*="270deg"]')].map((c) => pic(c) + ':' + c.textContent.trim()).join(',')).join(' ');
+      const tgt = (t) => [...show(targetTiles(t)).querySelector('div[style*="flex-wrap"]').children].map((c) => pic(c) + ':' + c.textContent.trim()).join(',');
+      return {
+        afterKey: opt(A + '\n1순위\n가 | 강조\n나 | 공용\n----\n2순위\n다'),
+        labelEnd: opt('1순위' + A + '\n가 | 강조\n나'),
+        many: opt(A + B + '\n1순위\n가\n나'),
+        above: opt('1순위\n' + A + '\n가\n' + B + '\n나'),
+        under: opt('1순위\n가\n' + A + '\n나\n' + B),
+        inline: opt('1순위\n' + A + ' 가 | 팀\n나 ' + B + ' | 공용'),
+        tail: opt('1순위\n가 | 강조' + A + '\n' + B),
+        noLabel: opt(A + ' 가\n' + B + ' 나'),
+        tgt1: tgt(A + '\n직업1\n직업2'), tgt2: tgt('직업1\n직업2\n' + A + B), tgt3: tgt(A + ' 군인 · ' + B + ' 연인'),
+      };
+    }, [A, B]);
+    const want = { afterKey: '1순위>a:가,-:나 2순위>-:다', labelEnd: '1순위>a:가,-:나', many: '1순위>a:가,b:나', above: '1순위>a:가,b:나', under: '1순위>a:가,b:나', inline: '1순위>a:가,b:나', tail: '1순위>a:가,b:', noLabel: '>a:가,b:나', tgt1: 'a:직업1,-:직업2', tgt2: 'a:직업1,b:직업2', tgt3: 'a:군인,b:연인' };
+    for (const k in want) assert(r[k] === want[k], `${k}: ${r[k]} (기대: ${want[k]})`);
   });
   await test('특수 기능 드롭다운 열기/닫기(Esc) 애니메이션', async () => {
     const btn = page.locator('.nav-menu .dropdown [data-toggle]');
@@ -265,6 +418,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
   });
 
   /* ------------------------------------------------ 로그인 + 편집 */
+  group = 'edit';
   await test('비로그인 편집 페이지: 읽기 전용 + 로그인 안내', async () => {
     await page.goto(doc('예시 문서'));
     await ready(page);
@@ -298,6 +452,60 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     await page.waitForSelector('[data-testid=save-btn]');
     assert(!(await page.locator('.edit-area').evaluate((t) => t.readOnly)), 'editable');
     assert(await page.locator('.user-btn').evaluate((b) => b.classList.contains('logged-in')), 'logged-in badge');
+  });
+  await test('새 문서: 마피아팀/시민팀 양식 버튼', async () => {
+    const back = page.url();
+    assert(!(await page.$('.doc-starter')), 'existing doc has no starter');
+    await page.goto(`${BASE}edit.html?w=${encodeURIComponent('새 직업(마피아42)')}`);
+    await page.waitForSelector('[data-testid=starter]');
+    await page.waitForTimeout(300);
+    const btn = await page.$$eval('.doc-starter .team-mafia, .doc-starter .team-citizen', (e) => e.map((b) => getComputedStyle(b).color).join('|'));
+    assert(btn === 'rgb(255, 255, 255)|rgb(255, 255, 255)', 'button text ' + btn);
+    const ta = page.locator('.edit-area');
+    await page.click('.doc-starter [data-team="마피아팀"]');
+    assert((await ta.inputValue()).includes('이름=새 직업\n영문=Name\n팀=마피아팀'), 'mafia form');
+    await page.click('.doc-starter [data-team="시민팀"]');
+    assert((await ta.inputValue()).includes('팀=시민팀') && !(await ta.inputValue()).includes('팀=마피아팀'), 'citizen form');
+    await page.click('[data-testid=preview-tab]');
+    await page.waitForFunction(() => { const t = [...document.querySelectorAll('.edit-preview td')].find((e) => e.textContent.trim() === '능력 및 설명'); return t && getComputedStyle(t).backgroundColor === 'rgb(0, 40, 232)'; }, null, { timeout: 5000 });
+    await page.click('[data-tab=raw]');
+    await page.screenshot({ path: path.join(OUT, 'mine-starter.png') });
+    await page.click('.doc-starter [data-team="교주팀"]');
+    assert((await ta.inputValue()).includes('팀=교주팀'), 'cult form');
+    await page.click('.doc-starter [data-team=""]');
+    assert((await ta.inputValue()) === '', 'blank');
+    await page.goto(back);
+    await page.waitForSelector('.edit-area');
+  });
+  await test('이미지 안내 문구: 클릭하면 선택, 올리면 그림으로 바뀜, 문서에는 안 보임', async () => {
+    const back = page.url();
+    const H = '(여기를 지우고 이미지 삽입)';
+    await page.goto(`${BASE}edit.html?w=${encodeURIComponent('안내 예시')}`);
+    await page.click('.doc-starter [data-team="시민팀"]');
+    const ta = page.locator('.edit-area');
+    const val = () => ta.inputValue();
+    for (const line of ['아이콘=' + H, '일러스트=' + H, '카드=' + H, H + " '''[스킬 이름]'''", H + ' 옵션 이름 | 강조', H + ' 마피아를 대상으로', H + ' 직업1']) assert((await val()).includes('\n' + line), 'hint: ' + line);
+    // 문구 가운데를 클릭 → 문구 전체 선택
+    const click = (text) => ta.evaluate((t, text) => { const at = t.value.indexOf(text) + text.indexOf('(여기') + 5; t.focus(); t.setSelectionRange(at, at); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); return t.value.slice(t.selectionStart, t.selectionEnd); }, text);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const up = async (...names) => { await page.setInputFiles('[data-testid=file-input]', names.map((name) => ({ name, mimeType: 'image/png', buffer: png }))); await page.waitForFunction((n) => document.querySelector('.edit-area').value.includes(n), 'mock/' + names[names.length - 1], { timeout: 3000 }); };
+    assert((await click('아이콘=' + H)) === H, 'select on click');
+    await up('i1.png');
+    assert((await val()).includes('\n아이콘=mock/i1.png\n일러스트=' + H), 'path only in image field');
+    await click(H + ' 옵션 이름 | 강조');
+    await up('o1.png', 'o2.png', 'o3.png');
+    assert((await val()).includes('1순위\n[[파일:mock/o1.png]] 옵션 이름 | 강조\n[[파일:mock/o2.png]] 옵션 이름 | 공용\n----\n2순위\n[[파일:mock/o3.png]] 옵션 이름 | 팀\n' + H + ' 옵션 이름 | 공용'), 'multi upload fills hints');
+    // 문구가 없는 곳을 클릭하면 선택하지 않음
+    assert((await ta.evaluate((t) => { const at = t.value.indexOf('영문=Name') + 4; t.setSelectionRange(at, at); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); return t.selectionEnd - t.selectionStart; })) === 0, 'no selection elsewhere');
+    await page.click('[data-testid=preview-tab]');
+    await page.waitForFunction(() => document.querySelector('.edit-preview').textContent.includes('추천조합'), null, { timeout: 5000 });
+    assert(!(await page.textContent('.edit-preview')).includes('이미지 삽입'), 'hint hidden in preview');
+    assert(await page.$$eval('.edit-preview img', (e) => e.every((i) => !decodeURIComponent(i.src).includes('여기를'))), 'no broken hint image');
+    await page.click('[data-tab=raw]');
+    await ta.evaluate((t) => { t.scrollTop = 0; });
+    await page.screenshot({ path: path.join(OUT, 'mine-hint.png') });
+    await page.goto(back);
+    await page.waitForSelector('.edit-area');
   });
   await test('편집 툴바 + 미리보기 탭', async () => {
     const ta = page.locator('.edit-area');
@@ -343,6 +551,11 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     await page.setInputFiles('[data-testid=file-input]', { name: 'pic2.png', mimeType: 'image/png', buffer: png });
     await page.waitForFunction(() => document.querySelector('.edit-area').value.includes('아이콘=mock/pic2.png'), null, { timeout: 3000 });
     await page.locator('.edit-area').evaluate((t) => { t.value = t.value.replace('\n아이콘=mock/pic2.png', ''); t.dispatchEvent(new Event('input')); });
+    // 글 칸(마피아팀=)에서는 [[파일:…]] 로 들어가야 함
+    await page.locator('.edit-area').evaluate((t) => t.setRangeText('\n마피아팀=', t.value.length, t.value.length, 'end'));
+    await page.setInputFiles('[data-testid=file-input]', { name: 'pic3.png', mimeType: 'image/png', buffer: png });
+    await page.waitForFunction(() => document.querySelector('.edit-area').value.includes('마피아팀=[[파일:mock/pic3.png]]'), null, { timeout: 3000 });
+    await page.locator('.edit-area').evaluate((t) => { t.value = t.value.replace('\n마피아팀=[[파일:mock/pic3.png]]', ''); t.dispatchEvent(new Event('input')); });
   });
   await test('저장 → 문서에 반영, r2', async () => {
     await page.fill('input[name=summary]', '테스트 편집');
@@ -422,10 +635,11 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     // 검색 결과에는 틀도 나옴
     await page.goto(`${BASE}all.html?q=${encodeURIComponent('틀:')}`);
     await page.waitForSelector('.doc-list li');
-    assert((await page.$$('.doc-list li')).length === 7, 'template search');
+    assert((await page.$$('.doc-list li')).length === 12, 'template search');
   });
 
   /* ------------------------------------------------ 모바일 */
+  group = 'mobile';
   const m = await newPage({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await m.goto(doc('예시 문서'));
   await ready(m);
@@ -470,6 +684,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     assert(w === 340, 'sidebar ' + w);
   });
 
+  group = PART;
   await test('콘솔/페이지 에러 없음', async () => { assert(!errors.length, errors.slice(0, 3).join(' | ')); });
 
   console.log(results.join('\n'));
