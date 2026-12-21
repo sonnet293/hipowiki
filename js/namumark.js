@@ -1,6 +1,7 @@
 // js/namumark.js — 위키 문법(나무마크 스타일)을 HTML로 바꾸는 작은 파서
 //
 // 지원하는 문법:
+//   # 대제목  ## 소제목 … ###### (#! 제목 은 접힌 상태로 시작)
 //   = 제목 = … ====== 제목 ======   (==# 제목 #== 은 접힌 상태로 시작)
 //   '''굵게''' ''기울임'' __밑줄__ ~~취소~~ --취소-- ^^위^^ ,,아래,,
 //   [[문서]] [[문서|표시]] [[문서#s-1]] [[https://url|표시]] [[분류:이름]]
@@ -9,7 +10,7 @@
 //   {{{#red 글자색}}} {{{#ff0000 …}}} {{{+1 크게}}} {{{-1 작게}}} {{{문법 무시}}}
 //   {{{#!folding 제목 … }}}  {{{#!wiki style="…" … }}}  {{{ 코드 블록 }}}
 //   || 표 || <bgcolor=#eee> <-2> <|2> <:> <(> <)> <tablewidth=100%> …
-//   목록 ( * / 1. / a. / A. / i. / I. 앞에 공백), 들여쓰기(공백), > 인용, ---- 구분선, ## 주석
+//   목록 ( * / 1. / a. / A. / i. / I. 앞에 공백), 들여쓰기(공백), > 인용, ---- 구분선, ##주석(## 뒤에 공백 없이)
 //
 // 모든 글자는 HTML 이스케이프되고, style과 URL은 허용 목록에 있는 것만 통과합니다.
 import { fileUrl } from './config.js';
@@ -92,6 +93,16 @@ const PAIRS = [["'''", 'strong'], ["''", 'em'], ['__', 'u'], ['~~', 'del'], ['--
 const LIST_RE = /^(\*|1\.|a\.|A\.|i\.|I\.)(#\d+)?\s?(.*)$/;
 const LIST_CLASS = { '*': '', '1.': 'wiki-list-decimal', 'a.': 'wiki-list-alpha', 'A.': 'wiki-list-upper-alpha', 'i.': 'wiki-list-roman', 'I.': 'wiki-list-upper-roman' };
 const HEADING_RE = /^(={1,6})(#?) (.+?) \2\1\s*$/;
+// 마크다운식 제목: # 대제목 / ## 소제목 / ### … (#! 처럼 ! 를 붙이면 접힌 상태로 시작)
+const MD_HEADING_RE = /^(#{1,6})(!?)[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
+/** 줄이 문단 제목이면 {level, folded, text}, 아니면 null. # 은 == 와 같은 크기(h2)부터 시작 */
+export function headingOf(line) {
+  let m = HEADING_RE.exec(line);
+  if (m) return { level: m[1].length, folded: !!m[2], text: m[3] };
+  m = MD_HEADING_RE.exec(line);
+  if (m) return { level: Math.min(6, m[1].length + 1), folded: !!m[2], text: m[3] };
+  return null;
+}
 
 /* --------------------------------------------------------------------- */
 export function parse(source, { title = '' } = {}) {
@@ -382,16 +393,17 @@ export function parse(source, { title = '' } = {}) {
         i = j + 1;
         continue;
       }
-      // 주석 (## …)
-      if (line.startsWith('##')) { i++; continue; }
-      // 문단 제목
+      // 문단 제목 (== 제목 == 또는 # 제목)
       let m;
-      if (!bare && (m = HEADING_RE.exec(line))) {
+      const hd = bare ? null : headingOf(line);
+      if (hd) {
         flushPara();
-        out.push({ heading: true, level: m[1].length, folded: !!m[2], text: m[3] });
+        out.push({ heading: true, ...hd });
         i++;
         continue;
       }
+      // 주석 (##주석 — ## 뒤에 바로 글자. "## 글자"는 소제목)
+      if (line.startsWith('##')) { i++; continue; }
       // 구분선 (----)
       if (/^-{4,9}\s*$/.test(line)) { flushPara(); out.push('<hr class="wiki-hr">'); i++; continue; }
       // 표
@@ -506,7 +518,7 @@ export function parse(source, { title = '' } = {}) {
       while (k < ctx.headings.length && ctx.headings[k].depth >= depth) {
         const h = ctx.headings[k];
         if (h.depth === depth) {
-          s += `<span class="toc-item"><a href="#${h.id}">${h.num}</a> ${h.html.replace(/<a class="wiki-fn-content"[^>]*>.*?<\/a>/g, '').replace(/<a [^>]*>|<\/a>/g, '')}</span>`;
+          s += `<span class="toc-item"><a href="#${h.id}">${h.num.slice(0, -1)}</a>. ${h.html.replace(/<a class="wiki-fn-content"[^>]*>.*?<\/a>/g, '')}</span>`;
           k++;
         } else {
           const [inner, next] = build(k, depth + 1);
@@ -533,8 +545,8 @@ export function sectionRange(source, k) {
   let depth = 0;
   lines.forEach((l, idx) => {
     if (depth === 0) {
-      const m = HEADING_RE.exec(l);
-      if (m) heads.push({ idx, level: m[1].length });
+      const hd = headingOf(l);
+      if (hd) heads.push({ idx, level: hd.level });
     }
     if (l.trimStart().startsWith('{{{') || depth > 0) depth = Math.max(0, depth + braceDelta(l));
   });

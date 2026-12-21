@@ -125,7 +125,7 @@ export const BUILTIN = {
 
   // 문서 오른쪽의 정보 상자 (아이콘, 이름, 일러스트, 대사, 성우정보)
   // 팀(마피아팀/시민팀/교주팀…)과 카드(대표 이미지), 클래식, 2인 값은 "직업 목록" 틀이 읽어 감
-  '틀:직업 정보': `## 직업 목록용 값: 팀=@팀=@ 카드=@카드=@ 클래식=@클래식=@ 2인=@2인=@
+  '틀:직업 정보': `##직업 목록용 값: 팀=@팀=@ 카드=@카드=@ 클래식=@클래식=@ 2인=@2인=@
 {{{#!wiki style="width:500px;max-width:100%;margin:0 0 10px 10px;text-align:center;float:right"
 {{{#!wiki style="border:2px solid @테두리=#949494@;border-radius:4px;background-color:#16151A"
 {{{#!wiki style="margin:0 auto;padding:2px 2px;text-align:center;background-color:#ffffff"

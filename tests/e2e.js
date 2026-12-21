@@ -149,17 +149,36 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     await page.keyboard.press('Escape');
     assert(!(await page.locator('.nav-menu .dropdown').evaluate((d) => d.classList.contains('open'))), 'closed');
   });
-  await test('문단 접기/펼치기 (높이 애니메이션)', async () => {
+  await test('문단 접기/펼치기 (애니메이션 없이 바로, 화살표 방향만 바뀜)', async () => {
     const h = page.locator('h2.wiki-heading').nth(1);
     await h.click({ position: { x: 300, y: 10 } });
-    const mid = await h.evaluate((el) => el.nextElementSibling.classList.contains('animating'));
-    await page.waitForTimeout(450);
+    // 클릭 직후 바로 숨겨져야 함 (높이 애니메이션 없음)
+    const now = await h.evaluate((el) => ({ hidden: getComputedStyle(el.nextElementSibling).display === 'none', anim: el.nextElementSibling.classList.contains('animating'), arrow: getComputedStyle(el, '::before').transitionDuration + '|' + getComputedStyle(el).transitionDuration }));
+    assert(now.hidden && !now.anim, 'instant ' + JSON.stringify(now));
+    assert(now.arrow === '0s|0s', 'no transition ' + now.arrow);
+    assert(await h.evaluate((el) => getComputedStyle(el, '::before').transform !== 'none'), 'arrow rotated');
     assert(await h.evaluate((el) => el.classList.contains('wiki-heading-folded')), 'folded class');
-    assert(await h.evaluate((el) => getComputedStyle(el.nextElementSibling).display === 'none'), 'content hidden');
-    assert(mid, 'animation was running');
     await h.click({ position: { x: 300, y: 10 } });
-    await page.waitForTimeout(450);
     assert(await h.evaluate((el) => getComputedStyle(el.nextElementSibling).display !== 'none'), 'content shown');
+  });
+  await test('목차 접기/펼치기 (원본처럼 0.1초 높이 애니메이션)', async () => {
+    const rec = () => page.evaluate(() => new Promise((res) => {
+      const box = document.getElementById('toc'); const d = box.querySelector('details');
+      const out = []; const t0 = performance.now();
+      const f = () => { out.push([Math.round(performance.now() - t0), Math.round(box.getBoundingClientRect().height), d.open]); if (performance.now() - t0 < 250) requestAnimationFrame(f); else res(out); };
+      d.querySelector('summary').click(); f();
+    }));
+    const full = await page.locator('#toc').evaluate((b) => Math.round(b.getBoundingClientRect().height));
+    const c = await rec();
+    const cEnd = c[c.length - 1];
+    assert(!cEnd[2] && cEnd[1] < 70, 'closed ' + JSON.stringify(cEnd));
+    assert(c.some(([t, h]) => t < 100 && h < full - 5 && h > cEnd[1] + 5), 'closing frames ' + JSON.stringify(c));
+    assert(c.filter(([t]) => t >= 150).every(([, h]) => h === cEnd[1]), 'done by 150ms');
+    const o = await rec();
+    const oEnd = o[o.length - 1];
+    assert(oEnd[2] && oEnd[1] === full, 'opened ' + JSON.stringify(oEnd));
+    assert(o.some(([t, h]) => t < 100 && h > cEnd[1] + 5 && h < full - 5), 'opening frames ' + JSON.stringify(o));
+    assert(await page.locator('#toc .toc-item').first().evaluate((e) => e.innerHTML.startsWith('<a href="#s-1">1</a>. ')), 'number format');
   });
   await test('[ 펼치기 · 접기 ] 접기 블록', async () => {
     const t = page.locator('.wiki-folding-title').first();
@@ -337,13 +356,32 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     await page.click('#s-2 .wiki-edit-section a');
     await page.waitForSelector('[data-testid=save-btn]');
     const v = await page.locator('.edit-area').inputValue();
-    assert(v.startsWith('== 기능 ==') && !v.includes('== 설명 =='), 'section only');
-    await page.locator('.edit-area').fill(v.replace('== 기능 ==', '== 기능(수정) =='));
+    assert(v.startsWith('# 기능') && !v.includes('# 설명'), 'section only');
+    await page.locator('.edit-area').fill(v.replace('# 기능', '# 기능(수정)'));
     await page.click('[data-testid=save-btn]');
     await page.waitForURL(/index\.html/);
     await ready(page);
     const txt = await page.textContent('.wiki-content');
     assert(txt.includes('기능(수정)') && txt.includes('설명') && txt.includes('개요'), 'merged');
+  });
+  await test('# 대제목 / ## 소제목: 문단 번호·목차·접기·주석', async () => {
+    const r = await page.evaluate(async () => {
+      const { parse, sectionRange } = await import('./js/namumark.js');
+      const src = '[목차]\n# 개요\n본문\n## 소제목\n##주석은 안 보임\n### 세부\n#! 접힌 제목\n안쪽\n# 마지막 #\n== 옛 문법 ==';
+      const box = document.createElement('div');
+      box.innerHTML = parse(src, { title: 't' }).html;
+      return {
+        heads: [...box.querySelectorAll('.wiki-heading')].map((h) => h.tagName + ' ' + h.querySelector('.num').textContent + h.querySelector('.heading-text').textContent),
+        toc: [...box.querySelectorAll('.toc-item')].map((x) => x.textContent.trim()),
+        folded: box.querySelectorAll('.wiki-heading-folded').length,
+        comment: box.textContent.includes('주석은'),
+        sec: sectionRange(src, 2).lines.slice(sectionRange(src, 2).start, sectionRange(src, 2).end).join('|'),
+      };
+    });
+    assert(r.heads.join(',') === 'H2 1.개요,H3 1.1.소제목,H4 1.1.1.세부,H2 2.접힌 제목,H2 3.마지막,H2 4.옛 문법', 'heads ' + r.heads.join(','));
+    assert(r.toc[0].startsWith('1. 개요') && r.toc.some((x) => x.startsWith('1.1. 소제목')), 'toc ' + r.toc.join('/'));
+    assert(r.folded === 1 && !r.comment, 'fold/comment');
+    assert(r.sec === '## 소제목|##주석은 안 보임|### 세부', 'section ' + r.sec);
   });
   await test('역사 페이지: r3 → r1 목록 + 되돌리기 링크', async () => {
     await page.goto(`${BASE}history.html?w=${encodeURIComponent('예시 문서')}`);
@@ -402,9 +440,22 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     const sw = await m.evaluate(() => document.documentElement.scrollWidth);
     assert(sw <= 390, 'no horizontal overflow: ' + sw);
   });
-  await test('모바일: 각주 탭하면 팝업', async () => {
+  await test('모바일: 각주 탭하면 원본처럼 모달 (어두운 배경 + 닫기)', async () => {
     await m.locator('a.wiki-fn-content').nth(1).tap();
-    await m.waitForSelector('.popper', { timeout: 2000 });
+    await m.waitForSelector('.fn-modal.show', { timeout: 2000 });
+    await m.waitForTimeout(300);
+    const st = await m.evaluate(() => {
+      const c = document.querySelector('.fn-modal-content').getBoundingClientRect();
+      return { pop: !!document.querySelector('.popper'), bg: getComputedStyle(document.querySelector('.fn-modal-overlay')).backgroundColor, top: Math.round(c.top), left: Math.round(c.left), right: Math.round(innerWidth - c.right), text: document.querySelector('.fn-modal-body').textContent };
+    });
+    assert(!st.pop && st.bg === 'rgba(0, 0, 0, 0.5)' && st.top === 160 && st.left === 8 && st.right === 8 && st.text.startsWith('['), JSON.stringify(st));
+    await m.screenshot({ path: path.join(OUT, 'mine-fn-mobile.png') });
+    await m.click('.fn-modal-close');
+    await m.waitForSelector('.fn-modal', { state: 'detached', timeout: 2000 });
+    await m.locator('a.wiki-fn-content').nth(1).tap();
+    await m.waitForSelector('.fn-modal.show');
+    await m.mouse.click(20, 60); // 어두운 곳 누르면 닫힘
+    await m.waitForSelector('.fn-modal', { state: 'detached', timeout: 2000 });
   });
   await test('모바일: 사용자 메뉴', async () => {
     await m.tap('[data-testid=user-btn]');

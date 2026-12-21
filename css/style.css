@@ -297,7 +297,6 @@ svg.ic { width: 1em; height: 1em; display: block; flex: none; fill: currentColor
   border-bottom: 1px solid var(--card-border);
   font-weight: 700; line-height: 1.5;
   cursor: pointer;
-  transition: opacity .2s ease;
   /* 오른쪽에 뜬 직업 정보 상자([clearfix]가 없어도) 밑에서 문단이 시작되게 */
   clear: both;
 }
@@ -311,7 +310,6 @@ h6.wiki-heading { font-size: 1em; }
   content: ""; float: left;
   width: .725em; height: 1em; margin: .35rem .5rem 0 .2rem;
   background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%23666' d='M256 294.1 383 167c9.4-9.4 24.6-9.4 33.9 0s9.3 24.6 0 34L273 345c-9.1 9.1-23.7 9.3-33.1.7L95 201.1c-4.7-4.7-7-10.9-7-17s2.3-12.3 7-17c9.4-9.4 24.6-9.4 33.9 0l127.1 127z'/%3E%3C/svg%3E") center 30% / .8em .8em no-repeat;
-  transition: transform .2s var(--ease);
 }
 .wiki-heading.wiki-heading-folded { opacity: .5; }
 .wiki-heading.wiki-heading-folded::before { transform: rotate(-90deg); }
@@ -319,7 +317,6 @@ h6.wiki-heading { font-size: 1em; }
 .wiki-edit-section { float: right; font-size: .8rem; font-weight: 700; line-height: 1.5; }
 
 .wiki-heading-content.wiki-heading-content-folded { display: none; }
-.wiki-heading-content.animating { overflow: hidden; transition: height .25s var(--ease), opacity .25s ease; }
 
 .wiki-macro-toc {
   display: inline-block; margin: 0 0 16px 5px; padding: 12px 20px 12px 0;
@@ -327,16 +324,16 @@ h6.wiki-heading { font-size: 1em; }
 }
 .wiki-macro-toc details summary {
   list-style: none; cursor: pointer; margin-left: 14px; min-width: 60px;
-  font-size: 1.25em; padding-right: 22px;
+  font-size: 1.25em;
   background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 512'%3E%3Cpath fill='%23666' d='M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 246.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z'/%3E%3C/svg%3E") 100% / auto 14px no-repeat;
 }
 .wiki-macro-toc details[open] summary {
+  margin-bottom: 12px;
   background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512'%3E%3Cpath fill='%23666' d='M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z'/%3E%3C/svg%3E");
 }
 .wiki-macro-toc details summary::-webkit-details-marker { display: none; }
 .wiki-macro-toc details summary::marker { content: ""; }
 .wiki-macro-toc details[open] { padding-bottom: 4px; }
-.wiki-macro-toc details > .toc-indent { margin-top: 12px; }
 .toc-indent { padding-left: 20px; }
 .toc-item { display: block; }
 
@@ -412,6 +409,23 @@ pre.wiki-pre {
   top: -5px; margin-top: 0; margin-bottom: 0;
   border-width: 0 5px 5px; border-left-color: transparent; border-right-color: transparent; border-top-color: transparent;
 }
+
+/* 모바일 각주 상자 (원본 모바일과 같은 값: 검정 50% 배경, 위에서 160px, 회색 닫기 버튼) */
+.fn-modal { position: fixed; inset: 0; z-index: 1000; opacity: 0; transition: opacity .2s; }
+.fn-modal.show { opacity: 1; }
+.fn-modal-overlay { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
+.fn-modal-container { position: absolute; inset: 0; padding: 160px 8px 16px; overflow-y: auto; overscroll-behavior: contain; }
+.fn-modal-content {
+  position: relative; display: flex; flex-direction: column; max-width: 600px; margin: 0 auto; overflow: hidden;
+  background: #fff; color: var(--text); border: 1px solid #e2e8f0; border-radius: 4px;
+}
+.fn-modal-body { padding: 16px; font-size: 15px; line-height: 1.5; word-break: break-all; overflow: hidden; }
+.fn-modal-close {
+  display: block; width: 100%; margin-top: 2px; padding: 10px; border: 0; border-top: 1px solid #eee;
+  background: #fafafa; color: var(--text); font: inherit; font-size: 12px; line-height: 18px; text-align: center; cursor: pointer;
+}
+.fn-modal-close:hover { background: #f0f0f0; }
+html.fn-modal-open, html.fn-modal-open body { overflow: hidden; }
 
 /* 접기 블록 */
 .wiki-folding { margin: 0 0 .5rem; }
