@@ -68,8 +68,7 @@ function render(user) {
     notice = `<div class="notice warn" data-testid="need-login">이 문서를 편집하려면 로그인이 필요합니다. 아래는 문서의 원본입니다.
       <a href="login.html?redirect=${encodeURIComponent('edit.html' + location.search)}">[로그인]</a></div>`;
   } else if (!rawOnly && user && !isAdmin(user)) {
-    notice = `<div class="notice error">이 계정(${esc(user.email || user.uid)})은 편집 권한이 없습니다.
-      js/config.js 와 firestore.rules 에 UID <code>${esc(user.uid)}</code> 를 추가하세요.</div>`;
+    notice = `<div class="notice error">이 계정(${esc(user.email || '')})은 편집 권한이 없습니다.</div>`;
   }
 
   // 새 문서면 팀별 양식을 고를 수 있게 함

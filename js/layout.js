@@ -130,15 +130,9 @@ function renderUserMenu(menu, user) {
     return;
   }
   menu.innerHTML = `
-    <div class="dropdown-header"><b>${esc(user.email || '')}</b>${isAdmin(user) ? '관리자 (편집 가능)' : '편집 권한 없음'}<br>
-      <span>UID: <code>${esc(user.uid)}</code></span></div>
-    <button class="dropdown-item" data-act="copy-uid">${icons.copy} UID 복사</button>
+    <div class="dropdown-header"><b>${esc(user.email || '')}</b>${isAdmin(user) ? '관리자 (편집 가능)' : '편집 권한 없음'}</div>
     <div class="dropdown-divider"></div>
     <button class="dropdown-item" data-act="logout" data-testid="logout">${icons.signOut} 로그아웃</button>`;
-  menu.querySelector('[data-act=copy-uid]').onclick = async () => {
-    try { await navigator.clipboard.writeText(user.uid); toast('UID를 복사했습니다.'); } catch { toast(user.uid, 5000); }
-    closeAllDropdowns();
-  };
   menu.querySelector('[data-act=logout]').onclick = async () => {
     await store.logout();
     closeAllDropdowns();

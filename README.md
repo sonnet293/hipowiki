@@ -35,7 +35,7 @@ tests/        로컬 서버, Playwright 테스트
 | `firestore.rules` | `request.auth.uid in ['YOUR_ADMIN_UID']` |
 | `supabase/setup.sql` | `array['YOUR_ADMIN_UID']` |
 
-> UID를 모르겠다면: 사이트에서 로그인한 뒤 오른쪽 위 사람 아이콘을 누르면 UID와 "UID 복사" 버튼이 나옵니다.
+> UID를 모르겠다면: Firebase 콘솔의 **Authentication → Users** 목록에서 확인할 수 있습니다.
 
 ### 1-3. Firestore 만들기 + 규칙 배포
 1. 콘솔 → **Firestore Database → 데이터베이스 만들기** (프로덕션 모드, 위치 `asia-northeast3 (서울)` 권장)

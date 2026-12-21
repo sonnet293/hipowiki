@@ -434,6 +434,11 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
   await test('네비게이션바 사용자 버튼 → 로그인 페이지', async () => {
     await page.click('[data-testid=user-btn]');
     await page.waitForTimeout(200);
+    const inside = await page.locator('[data-testid=login-link]').evaluate((b) => {
+      const r = b.getBoundingClientRect(), m = b.closest('.dropdown-menu').getBoundingClientRect();
+      return r.left >= m.left && r.right <= m.right;
+    });
+    assert(inside, 'login button inside menu');
     await page.screenshot({ path: path.join(OUT, 'mine-user-menu.png'), clip: { x: 1040, y: 0, width: 400, height: 200 } });
     await page.click('[data-testid=login-link]');
     await page.waitForSelector('[data-testid=login-form]');
