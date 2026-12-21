@@ -5,6 +5,7 @@ import { store, isAdmin, errorMessage } from './store.js';
 import { parse, esc, docHref, sectionRange } from './namumark.js';
 import { mountLayout, qs, toast, currentUser, allDocs, bindDropdown, closeAllDropdowns } from './layout.js';
 import { bindContent } from './content.js';
+import { canCrop, cropImage } from './crop.js';
 import { BUILTIN, IMAGE_KEYS, IMAGE_HINT, expandIncludes, applyParams, contentFetcher, templateSnippet, fillJobLists, arrangeInfobox, docTeam, teamDocument } from './templates.js';
 
 mountLayout({ sidebar: false });
@@ -317,25 +318,40 @@ function selectNextHint(ta) {
   if (at >= 0 && (end < 0 || at < end)) ta.setSelectionRange(at, at + IMAGE_HINT.length);
 }
 
+// 올리기 전에 자르기 창을 띄우는 그림 칸과 처음 비율 (0 = 자유, 직업 목록의 카드는 정사각형으로 보임)
+const CROP_KEYS = { 일러스트: 0, 카드: 1 };
+
+/** 커서가 틀의 "키=" 바로 뒤면 그 키 */
+function fieldKey(ta) {
+  const line = ta.value.slice(ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1, ta.selectionStart);
+  return /(?:^|,)\s*([^=,[\]{}|]{1,40})=\s*$/.exec(line)?.[1].trim();
+}
+
 async function uploadFiles(ta, files) {
   const imgs = [...files].filter((f) => /^image\/(png|jpe?g|gif|webp)$/.test(f.type));
   if (!imgs.length) return toast('PNG, JPG, GIF, WEBP 이미지만 올릴 수 있습니다.');
   const bar = main.querySelector('.upload-progress');
-  bar.hidden = false;
   let hinted = false;
+  let next = false;
   try {
-    for (const f of imgs) {
-      if (f.size > 10 * 1024 * 1024) { toast(`${f.name}: 10MB 이하만 올릴 수 있습니다.`); continue; }
-      const path = await store.uploadImage(f);
+    for (let f of imgs) {
       // 안내 문구 자리면 문구를 그림으로 바꿈 (여러 장이면 다음 문구로 이어서)
-      if (hinted) selectNextHint(ta);
+      if (next) selectNextHint(ta);
+      next = false;
       hinted = selectHint(ta) || hinted;
+      const ratio = CROP_KEYS[fieldKey(ta)];
+      if (ratio != null && await canCrop(f)) f = await cropImage(f, { ratio });
+      if (!f) continue; // 자르기 창에서 취소
+      if (f.size > 10 * 1024 * 1024) { toast(`${f.name}: 10MB 이하만 올릴 수 있습니다.`); continue; }
+      bar.hidden = false;
+      const path = await store.uploadImage(f);
+      bar.hidden = true;
+      selectHint(ta);
       const picked = ta.value.slice(ta.selectionStart, ta.selectionEnd) === IMAGE_HINT;
       if (picked) ta.setRangeText('', ta.selectionStart, ta.selectionEnd, 'end');
       // 틀의 그림 칸(예: "아이콘=" 바로 뒤)이면 경로만, 본문이나 글 칸(예: "마피아팀=")이면 [[파일:…]] 로 넣음
-      const line = ta.value.slice(ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1, ta.selectionStart);
-      const key = /(?:^|,)\s*([^=,[\]{}|]{1,40})=\s*$/.exec(line)?.[1].trim();
-      insert(ta, IMAGE_KEYS.has(key) ? path : `[[파일:${path}]]`);
+      insert(ta, IMAGE_KEYS.has(fieldKey(ta)) ? path : `[[파일:${path}]]`);
+      next = hinted;
       toast(`이미지를 올렸습니다: ${f.name}`);
     }
   } catch (e) {

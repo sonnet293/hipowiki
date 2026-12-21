@@ -528,6 +528,72 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     await page.goto(back);
     await page.waitForSelector('.edit-area');
   });
+  await test('일러스트/카드 자르기: 모서리 끌기, 비율, 원본 그대로, 취소, 다른 칸은 창 없음', async () => {
+    const back = page.url();
+    const H = '(여기를 지우고 이미지 삽입)';
+    await page.goto(`${BASE}edit.html?w=${encodeURIComponent('자르기 예시')}`);
+    await page.click('.doc-starter [data-team="시민팀"]');
+    const ta = page.locator('.edit-area');
+    const val = () => ta.inputValue();
+    // 왼쪽 위 1/4만 빨강, 나머지는 파랑인 400x600 그림
+    const png = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 600; const g = c.getContext('2d'); g.fillStyle = '#00f'; g.fillRect(0, 0, 400, 600); g.fillStyle = '#f00'; g.fillRect(0, 0, 200, 300); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+    // 저장소에 넘어간 파일의 크기와 가운데 색을 기록
+    await page.evaluate(async () => {
+      const { store } = await import('./js/store.js');
+      const up = store.uploadImage;
+      window.__ups = [];
+      store.uploadImage = async (f) => { const b = await createImageBitmap(f); const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const g = c.getContext('2d'); g.drawImage(b, 0, 0); window.__ups.push([b.width, b.height, ...g.getImageData(b.width >> 1, b.height >> 1, 1, 1).data.slice(0, 3)].join()); return up(f); };
+    });
+    const pick = async (text, name) => {
+      await ta.evaluate((t, x) => { const at = t.value.indexOf(x) + x.indexOf('=') + 1; t.focus(); t.setSelectionRange(at, at); }, text);
+      await page.setInputFiles('[data-testid=file-input]', [].concat(name).map((n) => ({ name: n, mimeType: 'image/png', buffer: png })));
+    };
+    const size = (s) => page.waitForFunction((s) => document.querySelector('.crop-size')?.textContent === s, s, { timeout: 3000 });
+    const has = (s) => page.waitForFunction((s) => document.querySelector('.edit-area').value.includes(s), s, { timeout: 3000 });
+    const drag = async (sel, fx, fy) => { // 그림 크기에 대한 비율만큼 끌기
+      const p = await page.locator('.crop-pic').boundingBox();
+      const b = await page.locator(sel).boundingBox();
+      const x = b.x + b.width / 2, y = b.y + b.height / 2;
+      await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + p.width * fx, y + p.height * fy, { steps: 4 }); await page.mouse.up();
+    };
+
+    await pick('\n일러스트=' + H, 'a.png');
+    await size('400 × 600');
+    await drag('[data-corner=se]', -0.5, -0.5);
+    await size('200 × 300');
+    await page.screenshot({ path: path.join(OUT, 'mine-crop.png') });
+    await page.click('[data-act=crop]');
+    await has('\n일러스트=mock/a.png\n카드=' + H);
+
+    // 카드는 정사각형으로 시작, 안쪽을 끌면 이동하고 그림 밖으로 나가지 않음
+    await pick('\n카드=' + H, 'b.png');
+    await size('400 × 400');
+    await drag('.crop-box', 0, 0.9);
+    await page.click('[data-act=crop]');
+    await has('\n카드=mock/b.png\n');
+
+    // 상성 등의 일러스트: 취소하면 그대로, 여러 장 중 하나를 취소하면 그 자리에 다음 그림
+    await pick('\n일러스트=' + H, 'c.png');
+    await size('400 × 600');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.crop-dialog', { state: 'detached' });
+    assert(!(await val()).includes('mock/c.png'), 'cancelled');
+    await pick('\n일러스트=' + H, ['d.png', 'e.png']);
+    await size('400 × 600');
+    await page.click('[data-act=cancel]');
+    await size('400 × 600');
+    await page.click('[data-act=original]');
+    await has('\n일러스트=mock/e.png\n');
+    assert(!(await val()).includes('mock/d.png'), 'second fills the same field');
+
+    // 아이콘 칸은 창 없이 바로
+    await pick('\n아이콘=' + H, 'f.png');
+    await has('\n아이콘=mock/f.png\n');
+    const ups = await page.evaluate(() => window.__ups.join(' '));
+    assert(ups === '200,300,255,0,0 400,400,0,0,255 400,600,0,0,255 400,600,0,0,255', 'uploaded ' + ups);
+    await page.goto(back);
+    await page.waitForSelector('.edit-area');
+  });
   await test('편집 툴바 + 미리보기 탭', async () => {
     const ta = page.locator('.edit-area');
     await ta.evaluate((t) => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
