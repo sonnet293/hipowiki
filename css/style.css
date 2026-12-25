@@ -577,7 +577,7 @@ html.fn-modal-open, html.fn-modal-open body { overflow: hidden; }
 .edit-area {
   display: block; width: 100%; min-height: 560px; padding: 10px 12px; resize: vertical;
   border: 1px solid #ccc; border-radius: 0 0 4px 4px; outline: 0;
-  font-family: var(--mono); font-size: 14px; line-height: 1.6; tab-size: 4;
+  font-family: var(--font); font-size: 14px; line-height: 1.6; tab-size: 4;
   transition: border-color .15s, box-shadow .15s;
 }
 .edit-area:focus { border-color: #80bdff; box-shadow: 0 0 0 .2rem rgba(0, 123, 255, .15); }

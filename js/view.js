@@ -67,7 +67,7 @@ function bindHead(doc) {
     star.setAttribute('aria-pressed', String(on));
     star.innerHTML = `<span class="star-count">${n}</span>${on ? icons.starSolid : icons.star}`;
     star.classList.remove('pop'); void star.offsetWidth; star.classList.add('pop');
-    toast(on ? '별찜했습니다.' : '별찜을 해제했습니다.');
+    toast(on ? '내 문서함에 추가했습니다.' : '문서함에서 삭제했습니다.');
   };
   main.querySelector('[data-act=discuss]').onclick = () => toast('이 위키에서는 토론 기능을 지원하지 않습니다.');
   main.querySelector('[data-act=copy]').onclick = async () => {

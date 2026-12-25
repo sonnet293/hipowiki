@@ -10,7 +10,7 @@
 //   - 같은 이름의 문서가 위키에 있으면 그 문서를, 없으면 아래 기본 틀을 씁니다.
 //     (기본 틀 문서를 편집해서 저장하면 그때부터는 저장한 내용이 쓰입니다.)
 
-import { esc, docHref, imageSrc } from './mark.js';
+import { esc, docHref, headingOf, imageSrc } from './mark.js';
 
 const LOGO = 'img/mafia42-logo.webp';
 const CLASSIC = 'img/mafia42-classic.webp';
@@ -277,12 +277,31 @@ ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => voiceSection(n, ['게임시작', '능력 �
 export const IMAGE_HINT = '(여기를 지우고 이미지 삽입)';
 const stripHints = (text) => text.split('\n').map((l) => (l.includes(IMAGE_HINT) ? l.replace(/\(여기를 지우고 이미지 삽입\)[ \t]*/g, '') : l)).join('\n');
 
+/**
+ * 양식을 편집창에서 구별하기 쉽게 문단과 틀 사이에 빈 줄을 넣음 (제목과 바로 아래 내용은 붙여 둠).
+ * 블록 사이의 빈 줄은 파서가 버리므로 문서 화면은 그대로임. 틀 안쪽은 값이 바뀔 수 있어 건드리지 않음
+ */
+function spaceBlocks(text) {
+  const out = [];
+  let inside = false; // 여러 줄 틀 안
+  let prev = '';
+  for (const line of text.split('\n')) {
+    if (!inside && prev && line && !headingOf(prev)
+      && (headingOf(line) || line.startsWith('[include(') || prev.endsWith(')]'))) out.push('');
+    out.push(line);
+    if (line.startsWith('[include(')) inside = !line.endsWith(')]');
+    else if (line === ')]') inside = false;
+    prev = line;
+  }
+  return out.join('\n');
+}
+
 /** 새 문서 양식: 팀에 맞춘 직업 문서 전체 (편집 페이지의 "마피아팀 / 시민팀 / 교주팀 문서" 버튼) */
 export function teamDocument(team, title) {
   const name = title.replace(/\s*\([^)]*\)\s*$/, '');
   const citizen = team === '시민팀';
   const strong = { 시민팀: '파란색', 교주팀: '노란색' }[team] || '붉은색';
-  return `[include(틀:관련 문서, 제목=마피아, 강조=42, 문서=마피아42)]
+  return spaceBlocks(`[include(틀:관련 문서, 제목=마피아, 강조=42, 문서=마피아42)]
 [include(틀:직업 목록, 제목=마피아, 강조=42)]
 [include(틀:직업 정보
 이름=${name}
@@ -344,7 +363,7 @@ ${EXAMPLES['틀:상성'].replace('이름=이름', '이름=' + name)}
 ${EXAMPLES['틀:대사']}
 # 기타
  * 기타 내용
-`;
+`);
 }
 
 /* 편집기의 "틀" 메뉴에서 넣는 예시 (여러 줄 틀은 예시가 있어야 쓰기 편함) */
