@@ -1,5 +1,5 @@
 // js/content.js — 문서 본문 동작 (문서 보기 페이지와 편집 미리보기에서 같이 씀)
-import { esc } from './namumark.js';
+import { esc } from './mark.js';
 import { allDocs } from './layout.js';
 
 /* ----------------------------------------------------- 본문 동작 (접기, 각주, 링크) */

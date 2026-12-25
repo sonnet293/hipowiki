@@ -2,7 +2,7 @@
 import { icons } from './icons.js';
 import { SITE_NAME, FRONT_PAGE } from './config.js';
 import { store, isAdmin } from './store.js';
-import { esc, docHref } from './namumark.js';
+import { esc, docHref } from './mark.js';
 import { BUILTIN } from './templates.js';
 
 export const qs = (k) => new URLSearchParams(location.search).get(k);

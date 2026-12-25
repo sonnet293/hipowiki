@@ -3,7 +3,7 @@
 import { SITE_NAME } from './config.js';
 import { store, isAdmin, errorMessage } from './store.js';
 import { mountLayout, qs, toast, authReady } from './layout.js';
-import { esc } from './namumark.js';
+import { esc } from './mark.js';
 
 mountLayout({ sidebar: false });
 document.title = `로그인 - ${SITE_NAME}`;

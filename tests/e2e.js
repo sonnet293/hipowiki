@@ -273,7 +273,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     const A = '[[파일:img/a.webp]]', B = '[[파일:img/b.webp]]';
     const r = await page.evaluate(async ([A, B]) => {
       const { optionRows, targetTiles, TEAM_THEME } = await import('./js/templates.js');
-      const { parse } = await import('./js/namumark.js');
+      const { parse } = await import('./js/mark.js');
       const show = (src) => { const d = document.createElement('div'); d.innerHTML = parse(src, { title: 't' }).html; return d; };
       const pic = (e) => (e.querySelector('img')?.getAttribute('src') || '-').replace(/.*\/|\.webp/g, '');
       const opt = (t) => [...show(optionRows(t, TEAM_THEME.시민팀)).querySelectorAll('tr')].map((x) => x.cells[0].textContent.trim() + '>' + [...x.querySelectorAll('div[style*="270deg"]')].map((c) => pic(c) + ':' + c.textContent.trim()).join(',')).join(' ');
@@ -769,7 +769,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
   });
   await test('# 대제목 / ## 소제목: 문단 번호·목차·접기·주석', async () => {
     const r = await page.evaluate(async () => {
-      const { parse, sectionRange } = await import('./js/namumark.js');
+      const { parse, sectionRange } = await import('./js/mark.js');
       const src = '[목차]\n# 개요\n본문\n## 소제목\n##주석은 안 보임\n### 세부\n#! 접힌 제목\n안쪽\n# 마지막 #\n== 옛 문법 ==';
       const box = document.createElement('div');
       box.innerHTML = parse(src, { title: 't' }).html;

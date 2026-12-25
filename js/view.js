@@ -2,7 +2,7 @@
 import { icons } from './icons.js';
 import { FRONT_PAGE, SITE_NAME } from './config.js';
 import { store, isAdmin, errorMessage } from './store.js';
-import { parse, esc, docHref } from './namumark.js';
+import { parse, esc, docHref } from './mark.js';
 import { BUILTIN, expandIncludes, applyParams, contentFetcher, fillJobLists, arrangeInfobox } from './templates.js';
 import { bindContent } from './content.js';
 import { mountLayout, renderSidebar, qs, toast, allDocs, fmtDate, bindDropdown, closeAllDropdowns, currentUser } from './layout.js';

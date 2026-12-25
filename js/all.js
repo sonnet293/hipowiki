@@ -1,6 +1,6 @@
 // js/all.js — 모든 문서 / 검색 결과 페이지 (all.html[?q=검색어])
 import { SITE_NAME } from './config.js';
-import { esc, docHref } from './namumark.js';
+import { esc, docHref } from './mark.js';
 import { mountLayout, renderSidebar, qs, allDocs, isArticle } from './layout.js';
 
 mountLayout();

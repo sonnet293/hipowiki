@@ -10,7 +10,7 @@
 //   - 같은 이름의 문서가 위키에 있으면 그 문서를, 없으면 아래 기본 틀을 씁니다.
 //     (기본 틀 문서를 편집해서 저장하면 그때부터는 저장한 내용이 쓰입니다.)
 
-import { esc, docHref, imageSrc } from './namumark.js';
+import { esc, docHref, imageSrc } from './mark.js';
 
 const LOGO = 'img/mafia42-logo.webp';
 const CLASSIC = 'img/mafia42-classic.webp';
