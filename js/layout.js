@@ -192,7 +192,7 @@ export function mountLayout({ sidebar = true, floating = sidebar } = {}) {
   const foot = document.createElement('footer');
   foot.className = 'site-footer';
   foot.innerHTML = `<div class="row"><b>${esc(SITE_NAME)}</b><a href="${esc(docHref(FRONT_PAGE))}">대문</a><a href="all.html">모든 문서</a></div>
-    <div class="small">문서는 Firebase Firestore, 이미지는 Supabase Storage에 저장됩니다.</div>`;
+    <div class="small">여기에 넣을 문구는 수정 가능합니다!</div>`;
   document.body.append(foot);
 
   const fl = document.createElement('div');

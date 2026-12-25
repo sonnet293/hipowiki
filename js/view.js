@@ -132,8 +132,8 @@ async function load() {
     (doc.builtin ? `<div class="notice">기본으로 들어 있는 틀입니다. 편집해서 저장하면 이 위키 전용 틀이 됩니다.</div>` : '') +
     (rev ? `<div class="notice warn">[주의!] 문서의 이전 버전(r${rev} 판)을 보고 있습니다. <a href="${esc(docHref(title))}">최신 버전으로 이동</a></div>` : '') +
     cats + `<div class="wiki-content">${r.html}</div>` +
-    `<div class="wiki-license"><p>${doc.builtin ? '기본 틀' : `이 문서는 r${doc.rev} 판입니다.`} 관리자로 등록된 계정만 문서를 편집할 수 있습니다.<br>
-      ${esc(SITE_NAME)}의 문서는 Firebase Firestore에, 이미지는 Supabase Storage에 보관됩니다.</p></div>`;
+    `<div class="wiki-license"><p>${doc.builtin ? '기본 틀' : `이 문서는 r${doc.rev} 판입니다.`}<br>
+      여기에 넣을 문구는 수정 가능합니다!</p></div>`;
   bindHead(doc);
   arrangeInfobox(main.querySelector('.wiki-content')); // 직업 정보는 목차 옆으로
   bindContent(main.querySelector('.wiki-content'), r.footnotes);

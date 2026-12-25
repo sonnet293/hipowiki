@@ -24,7 +24,6 @@ main.innerHTML = `<div class="login-wrap">
     <div class="form-error" role="alert"></div>
     <button class="btn btn-primary" type="submit" data-testid="login-submit">로그인</button>
   </form>
-  <p class="muted" style="margin-top:24px;font-size:14.4px">회원가입은 지원하지 않습니다. 관리자가 지정한 계정으로만 로그인할 수 있습니다.</p>
 </div>`;
 
 const form = main.querySelector('form');
