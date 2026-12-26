@@ -11,6 +11,7 @@
 //     (기본 틀 문서를 편집해서 저장하면 그때부터는 저장한 내용이 쓰입니다.)
 
 import { esc, docHref, headingOf, imageSrc } from './mark.js';
+import { JOB_SECTIONS, JOB_ETC, namuHref } from './jobs.js';
 
 const LOGO = 'img/mafia42-logo.webp';
 const CLASSIC = 'img/mafia42-classic.webp';
@@ -132,7 +133,7 @@ export const BUILTIN = {
 }}}
 }}}`,
 
-  // 상단 "로고 | ○○ 직업 목록" 상자. 펼치면 "직업 정보" 틀을 쓴 문서들이 팀별 카드로 자동 표시됨
+  // 상단 "로고 | ○○ 직업 목록" 상자. 펼치면 js/jobs.js 의 직업과 "직업 정보" 틀을 쓴 문서가 팀별 카드로 표시됨
   '틀:직업 목록': `{{{#!wiki style="clear:both;margin:0 auto 15px;padding:1px;max-width:750px;width:100%;text-align:center;font-size:1.2em;border:1.3px solid #000;border-radius:5px;letter-spacing:-0.8px;background-color:@색=#bd9a5c@"
 {{{#!wiki style="background-image:linear-gradient(to bottom, #0F0F0F, #0F0F0F 5%);border-radius:5px 5px 0px 0px;border:1px solid @색=#bd9a5c@;padding:10px"
 {{{#!wiki style="display:flex;margin:0 0 5px;justify-content:center;align-items:center;gap:10px;background-color:#100503;color:#ECE8E1"
@@ -847,14 +848,15 @@ export function arrangeInfobox(content) {
 
 /* ----------------------------------------------------------- 직업 목록 */
 
-// 팀 순서와 카드 색 (원본 틀의 색)
-const TEAM_ORDER = ['마피아팀', '시민팀', '교주팀'];
+// 카드 색 (원본 틀의 색)
 const TEAM_STYLE = {
   마피아팀: { bg: '#872F2E', bd: '#D9D1BE' },
   시민팀: { bg: '#44549C', bd: '#D9D1BE' },
-  교주팀: { bg: '#C2AF34', bd: '#C19240' },
+  교주팀: { bg: '#C2AF34', bd: '#D9D1BE' },
 };
 const OTHER_STYLE = { bg: '#1B1B1B', bd: '#D9D1BE' };
+const GOLD = '#C19240'; // 중요직업과 교주의 테두리
+const EXT = ' target="_blank" rel="noopener"';
 
 /** 위키 문법을 걷어 낸 짧은 글자 (카드 이름용) */
 const plain = (s) => String(s)
@@ -880,38 +882,72 @@ export function collectJobs(docs) {
       card: filePath(p.카드 || p.일러스트 || ''),
       classic: !!(p.클래식 || '').trim(),
       two: !!(p['2인'] || '').trim(),
+      rev: d.rev,
+      updatedAt: d.updatedAt,
     });
   }
   return jobs;
 }
 
-/** 직업 카드들을 팀별로 묶은 HTML */
+/** 직업 카드 하나. j = { name, href, title, src, team, classic, two, gold, bold, ext } */
+function jobCard(j) {
+  const st = TEAM_STYLE[j.team] || OTHER_STYLE;
+  const name = j.bold ? `<strong>${esc(j.name)}</strong>` : esc(j.name);
+  const mark = j.classic ? `<img class="job-card-mark" src="${CLASSIC}" alt="클래식">` : '';
+  return `<a class="job-card" href="${esc(j.href)}" title="${esc(j.title)}"${j.ext ? EXT : ''}><span class="job-card-box" style="border-color:${j.gold ? GOLD : st.bd};background-color:${st.bg}">`
+    + `<span class="job-card-img"><img src="${esc(j.src || 'img/job-silhouette.svg')}" alt="" loading="lazy">${mark}</span>`
+    + `<span class="job-card-name">${name}${j.two ? '²' : ''}</span></span></a>`;
+}
+
+const KNOWN_JOBS = new Set(JOB_SECTIONS.flatMap((s) => s.jobs.map((j) => j.name)));
+
+/** 문서를 처음 만든 시각 = 1판을 저장한 시각 (한 번 읽은 값은 페이지 안에 기억) */
+const createdCache = new Map();
+function createdAt(store, j) {
+  if (j.rev === 1) return j.updatedAt;
+  if (!createdCache.has(j.title)) {
+    createdCache.set(j.title, store.getRevision(j.title, 1).then((r) => r?.updatedAt).catch(() => null));
+  }
+  return createdCache.get(j.title).then((t) => t || j.updatedAt);
+}
+
+/**
+ * 직업 목록 HTML: 나무위키에서 옮긴 직업(js/jobs.js, 나무위키로 연결) +
+ * 그 목록에 이름이 없는 이 위키의 직업 문서(문서로 연결, 만든 순서대로 팀 줄 끝에 붙음)
+ */
 export function renderJobList(jobs, current = '') {
-  if (!jobs.length) return '<div class="job-list-empty">아직 "직업 정보" 틀을 쓴 문서가 없습니다.</div>';
-  const teams = [...new Set(jobs.map((j) => j.team))].sort((a, b) => {
-    const ia = TEAM_ORDER.indexOf(a), ib = TEAM_ORDER.indexOf(b);
-    if (a === '기타' || b === '기타') return a === '기타' ? 1 : -1;
-    if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-    return a.localeCompare(b, 'ko');
-  });
-  return teams.map((team) => {
-    const st = TEAM_STYLE[team] || OTHER_STYLE;
-    const cards = jobs.filter((j) => j.team === team).sort((a, b) => a.name.localeCompare(b.name, 'ko')).map((j) => `<a class="job-card" href="${esc(docHref(j.title))}" title="${esc(j.title)}"><span class="job-card-box" style="border-color:${st.bd};background-color:${st.bg}"><span class="job-card-img">${j.card
-      ? `<img src="${esc(imageSrc(j.card))}" alt="" loading="lazy">`
-      : '<img src="img/job-silhouette.svg" alt="">'}${j.classic ? `<img class="job-card-mark" src="${CLASSIC}" alt="클래식">` : ''}</span><span class="job-card-name">${j.title === current ? `<strong>${esc(j.name)}</strong>` : esc(j.name)}${j.two ? '²' : ''}</span></span></a>`).join('');
-    return `<div class="job-team" data-team="${esc(team)}"><div class="job-team-title">${esc(team)}</div><div class="job-team-cards">${cards}</div></div>`;
-  }).join('');
+  const currentName = jobs.find((j) => j.title === current)?.name;
+  const own = jobs.filter((j) => !KNOWN_JOBS.has(j.name))
+    .sort((a, b) => (a.created || 0) - (b.created || 0) || a.name.localeCompare(b.name, 'ko'));
+  const namuCards = (s) => s.jobs.map((j) => jobCard({
+    ...j, team: j.team || s.team, href: namuHref(j.doc), title: j.doc, src: j.img, bold: j.name === currentName, ext: true,
+  })).join('');
+  const ownCards = (team) => own.filter((j) => j.team === team).map((j) => jobCard({
+    ...j, href: docHref(j.title), src: j.card && imageSrc(j.card), bold: j.title === current,
+  })).join('');
+  const section = ({ team, doc }, cards) => {
+    const title = doc ? `<a href="${esc(namuHref(doc))}"${EXT}>${esc(team)}</a>` : esc(team);
+    return `<div class="job-team" data-team="${esc(team)}"><div class="job-team-title">${title}</div><div class="job-team-cards">${cards}</div></div>`;
+  };
+  // 원본에 없는 팀은 "기타" 앞에 (첫 문서를 만든 순서대로)
+  const extra = [...new Set(own.map((j) => j.team))]
+    .filter((t) => t !== JOB_ETC.team && !JOB_SECTIONS.some((s) => s.team === t));
+  const etc = JOB_ETC.jobs.map((j) => `<a class="job-chip" href="${esc(namuHref(j.doc))}" title="${esc(j.doc)}"${EXT}>${esc(j.name)}</a>`).join('');
+  // 한 줄 6칸: 원본처럼 모자란 칸을 빈칸으로 채워 마지막 줄도 왼쪽부터 놓이게
+  const fill = (cards) => cards + '<span class="job-card" aria-hidden="true"></span>'.repeat((6 - (cards.split('<a class="job-card"').length - 1) % 6) % 6);
+  return JOB_SECTIONS.map((s) => section(s, fill(namuCards(s) + ownCards(s.team)))).join('')
+    + extra.map((team) => section({ team }, fill(ownCards(team)))).join('')
+    + section(JOB_ETC, etc + ownCards(JOB_ETC.team));
 }
 
 /** 화면 안의 [직업목록] 자리를 문서 목록으로 채움 */
 export async function fillJobLists(root, store, current = '') {
   const boxes = root.querySelectorAll('[data-job-list]');
   if (!boxes.length) return;
-  let html;
-  try {
-    html = renderJobList(collectJobs(await store.listDocs()), current);
-  } catch {
-    html = '<div class="job-list-empty">직업 목록을 불러오지 못했습니다.</div>';
-  }
+  // 문서 목록을 못 읽어도 기본 직업은 보여 줌
+  const docs = await store.listDocs().catch(() => []);
+  const jobs = collectJobs(docs);
+  await Promise.all(jobs.filter((j) => !KNOWN_JOBS.has(j.name)).map(async (j) => { j.created = await createdAt(store, j); }));
+  const html = renderJobList(jobs, current);
   boxes.forEach((b) => { b.innerHTML = html; });
 }

@@ -650,6 +650,15 @@ html.fn-modal-open, html.fn-modal-open body { overflow: hidden; }
   display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   background: #040404; color: #F0F0F2; font-size: .78em; letter-spacing: -.8px;
 }
+.job-team-title a { color: inherit; }
+/* 맨 아래 "기타" 줄: 그림 없는 이름 칸 */
+.job-chip {
+  display: inline-block; vertical-align: top; text-align: center;
+  width: calc(640px / 5); max-width: calc(90% / 5); margin: 2px;
+  border: 1px solid #D9D1BE; border-radius: 3px; overflow: hidden;
+  background: #040404; color: #F0F0F2; font-size: .9em; letter-spacing: -.8px;
+}
+.job-chip:hover { color: #F0F0F2; }
 .job-list-empty { padding: 12px; color: #ccc; font-size: .9em; }
 
 /* ======================================================= 반응형 (1300 / 1024 / 768px) */

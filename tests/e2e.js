@@ -84,7 +84,8 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     assert((await page.$$('.footnote-list')).length >= 5, 'footnotes');
   });
   await test('틀 렌더링 (관련 문서 / 직업 목록 / 직업 정보 / 성능 / 상호작용 / 상성 / 대사)', async () => {
-    const txt = await page.textContent('.wiki-content');
+    // 직업 목록에는 모든 팀이 나오므로 빼고 봄
+    const txt = await page.$eval('.wiki-content', (e) => { const c = e.cloneNode(true); c.querySelectorAll('.job-list').forEach((x) => x.remove()); return c.textContent; });
     assert(txt.includes('관련 문서') && txt.includes('직업 목록') && txt.includes('인용문이 들어가는 자리입니다.'), 'template text');
     assert(!txt.includes('@') && !txt.includes('#!if') && !txt.includes('include('), 'no leftover template syntax');
     assert(txt.includes('마피아팀/23세/157cm'), 'team in info line');
@@ -100,20 +101,46 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     for (const t of ['마피아를 대상으로', '시민을 대상으로', '매우 우세', '상호작용 대상 직업', '불리', '게임시작', '능력 사용', '보이스 스킨']) assert(txt.includes(t), 'missing ' + t);
     for (const t of ['교주팀', '균형', '밤에서 낮이 될 때']) assert(!txt.includes(t), 'should be hidden ' + t);
   });
-  await test('직업 목록: 펼치면 팀별 카드 (문서 목록에서 자동)', async () => {
+  await test('직업 목록: 펼치면 나무위키 직업 카드 + 목록에 없는 이 위키 문서', async () => {
     const fold = page.locator('.wiki-folding-title').nth(1);
     await fold.click();
     await page.waitForSelector('.job-team .job-card', { state: 'visible' });
     await page.waitForTimeout(400);
     const teams = await page.$$eval('.job-team', (e) => e.map((t) => t.dataset.team + ':' + [...t.querySelectorAll('.job-card-name')].map((n) => n.textContent).join('/')));
-    assert(teams.join(' ') === '마피아팀:스파이²/예시 시민팀:경찰/의사', teams.join(' '));
+    const count = await page.$$eval('.job-team', (e) => e.map((t) => t.dataset.team + t.querySelectorAll('a.job-card, .job-chip').length).join());
+    assert(count === '중요직업6,마피아팀11,시민팀24,교주팀2,기타5', count);
+    assert(teams[1] === '마피아팀:스파이/짐승인간/마담/도둑/마녀/과학자/사기꾼/청부업자/대부/악인/예시', teams[1]);
+    assert(teams[2].includes('연인²') && teams[2].includes('비밀결사²'), 'two marks');
     assert(await page.$eval('.job-team[data-team="마피아팀"] .job-card-name strong', (e) => e.textContent === '예시'), 'current doc bold');
     const st = await page.$eval('.job-team[data-team="시민팀"] .job-card-box', (e) => getComputedStyle(e).backgroundColor);
     assert(st === 'rgb(68, 84, 156)', 'citizen color ' + st);
-    assert((await page.$$('.job-card-mark')).length === 2, 'classic marks');
-    assert((await page.getAttribute('.job-team[data-team="시민팀"] .job-card', 'href')).includes(encodeURIComponent('경찰 예시')), 'card link');
+    assert((await page.$$('.job-card-mark')).length === 18, 'classic marks');
+    // 그림: 원본에 그림이 없는 속기사와 그림을 안 넣은 예시 문서만 실루엣, 나머지는 모두 열려야 함
+    await page.$$eval('.job-card-img > img:first-child', (e) => Promise.all(e.map((i) => { i.loading = 'eager'; return i.decode(); })));
+    const noImg = await page.$$eval('a.job-card', (e) => e.filter((c) => c.querySelector('img').src.endsWith('job-silhouette.svg')).map((c) => c.textContent).join());
+    assert(noImg === '예시,속기사', 'silhouettes ' + noImg);
+    const links = await page.$$eval('a.job-card, .job-chip', (e) => Object.fromEntries(e.map((a) => [a.textContent, decodeURIComponent(a.getAttribute('href'))])));
+    assert(links.마담 === 'https://namu.wiki/w/마담(마피아42)', 'namu link ' + links.마담);
+    assert(links.짐승인간 === 'https://namu.wiki/w/짐승인간', 'namu link ' + links.짐승인간);
+    assert(links.화가 === 'https://namu.wiki/w/마피아42/직업/시민 팀#화가', 'chip link ' + links.화가);
+    assert(links.예시 === 'index.html?w=예시 문서', 'own link ' + links.예시);
     await page.locator('.job-list').screenshot({ path: path.join(OUT, 'mine-joblist.png') });
     await fold.click();
+  });
+  await test('직업 목록: 직접 쓴 문서는 만든 순서 (ㄱㄴㄷ순도, 마지막 수정순도 아님)', async () => {
+    const p2 = await newPage();
+    await p2.addInitScript(() => {
+      const mk = (title, rev, day) => ({ title, rev, content: `[include(틀:직업 정보, 이름=${title}, 팀=시민팀)]`, summary: '', deleted: false, updatedAt: `2026-12-${day}T00:00:00Z` });
+      const revs = { 하늘: [mk('하늘', 1, '01'), mk('하늘', 2, '20')], 나비: [mk('나비', 1, '03')], 가람: [mk('가람', 1, '05')] };
+      revs.목록 = [{ ...mk('목록', 1, '06'), content: '[직업목록]' }];
+      const docs = Object.fromEntries(Object.entries(revs).map(([t, r]) => [t, r[r.length - 1]]));
+      sessionStorage.setItem('__wiki_mock_db__', JSON.stringify({ docs, revs }));
+    });
+    await p2.goto(doc('목록'));
+    await p2.waitForSelector('.job-card');
+    const own = await p2.$$eval('a.job-card[href^="index.html"]', (e) => e.map((a) => a.textContent).join('/'));
+    assert(own === '하늘/나비/가람', own);
+    await p2.context().close();
   });
   await test('직업 정보를 먼저 써도: 다른 틀은 한 줄씩, 직업 정보는 목차 옆, 문단 제목은 그 밑', async () => {
     const p2 = await newPage();

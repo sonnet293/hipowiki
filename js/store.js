@@ -63,7 +63,7 @@ const real = {
   async listDocs() {
     const { db, F } = await fb();
     const snap = await F.getDocs(F.collection(db, 'docs'));
-    return snap.docs.filter((d) => !d.data().deleted).map((d) => ({ title: d.data().title, updatedAt: toDate(d.data().updatedAt), length: d.data().length || 0, content: d.data().content || '' }));
+    return snap.docs.filter((d) => !d.data().deleted).map((d) => ({ title: d.data().title, rev: d.data().rev, updatedAt: toDate(d.data().updatedAt), length: d.data().length || 0, content: d.data().content || '' }));
   },
   async saveDoc(title, content, summary, baseRev, deleted = false) {
     const { db, F, auth } = await fb();
@@ -122,7 +122,7 @@ function mockBackend(cfg) {
     async getDoc(title) { await wait(); return norm(load().docs[title] || null); },
     async getRevision(title, rev) { return norm((load().revs[title] || [])[rev - 1] || null); },
     async listRevisions(title) { return (load().revs[title] || []).slice().reverse().map(norm); },
-    async listDocs() { return Object.values(load().docs).filter((d) => !d.deleted).map((d) => ({ title: d.title, updatedAt: toDate(d.updatedAt), length: d.content.length, content: d.content })); },
+    async listDocs() { return Object.values(load().docs).filter((d) => !d.deleted).map((d) => ({ title: d.title, rev: d.rev, updatedAt: toDate(d.updatedAt), length: d.content.length, content: d.content })); },
     async saveDoc(title, content, summary, baseRev, deleted = false) {
       const u = getUser();
       if (!isAdmin(u)) throw Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
