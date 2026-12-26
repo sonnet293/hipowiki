@@ -6,7 +6,7 @@
 //   '''굵게''' ''기울임'' __밑줄__ ~~취소~~ --취소-- ^^위^^ ,,아래,,
 //   [[문서]] [[문서|표시]] [[문서#s-1]] [[https://url|표시]] [[분류:이름]]
 //   [[파일:uploads/x.png|width=300&align=center]]  [[파일:https://…]]
-//   [* 각주] [*A 이름 있는 각주]  [각주]  [목차]  [br]  [clearfix]  [직업목록]
+//   [* 각주] [*A 이름 있는 각주]  [각주]  [목차]  [br]  [clearfix]  [직업목록]  [youtube(영상ID, width=100%, height=250)]
 //   {{{#red 글자색}}} {{{#ff0000 …}}} {{{+1 크게}}} {{{-1 작게}}} {{{문법 무시}}}
 //   {{{#!folding 제목 … }}}  {{{#!wiki style="…" … }}}  {{{ 코드 블록 }}}
 //   || 표 || <bgcolor=#eee> <-2> <|2> <:> <(> <)> <tablewidth=100%> <nopad> …
@@ -137,6 +137,8 @@ export function parse(source, { title = '' } = {}) {
       if (c === '[') {
         const m = /^\[(목차|tableofcontents|각주|footnote|br|clearfix|직업목록)\]/i.exec(s.slice(i));
         if (m) { out += macro(m[1].toLowerCase()); i += m[0].length; continue; }
+        const yt = /^\[youtube\(([\w-]{11})((?:,[^()\]]*)?)\)\]/i.exec(s.slice(i, i + 200));
+        if (yt) { out += youtube(yt[1], yt[2]); i += yt[0].length; continue; }
       }
       for (const [mark, tag] of PAIRS) {
         if (s.startsWith(mark, i)) {
@@ -162,6 +164,10 @@ export function parse(source, { title = '' } = {}) {
     if ((m = /^([+-])([1-5])[ \n]([\s\S]*)$/.exec(inner))) {
       return `<span class="wiki-size-${m[1] === '+' ? 'up' : 'down'}-${m[2]}">${inline(m[3])}</span>`;
     }
+    // 글 사이에 끼운 스타일 상자: {{{#!wiki style="display:inline-block;…" 내용}}} (한 줄)
+    if ((m = /^#!wiki\s+style\s*=\s*"([^"]*)"(?:[ \n]([\s\S]*))?$/.exec(inner))) {
+      return `<div style="${esc(sanitizeStyle(m[1]))}">${inline(m[2] || '')}</div>`;
+    }
     return `<code class="wiki-code-inline">${esc(inner)}</code>`;
   }
 
@@ -174,12 +180,20 @@ export function parse(source, { title = '' } = {}) {
     return flushFootnotes();
   }
 
+  /** [youtube(영상ID, width=640, height=360)] */
+  function youtube(id, opts) {
+    const size = (k, d) => safeLen(new RegExp(`${k}\\s*=\\s*([\\d.]+(?:px|%)?)`).exec(opts)?.[1] || '') || d;
+    return `<iframe class="wiki-youtube" src="https://www.youtube-nocookie.com/embed/${id}" style="width:${size('width', '640px')};height:${size('height', '360px')}" title="YouTube 영상" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+  }
+
   function footnote(body) {
     const m = /^(\S*)\s?([\s\S]*)$/.exec(body);
     const n = ctx.footnotes.length + 1;
     const label = m[1] || String(n);
-    const html = inline(m[2]);
-    ctx.footnotes.push({ n, label, html });
+    // 각주 안에 각주가 있으면 번호가 겹치지 않게 자리를 먼저 잡음
+    const f = { n, label, html: '' };
+    ctx.footnotes.push(f);
+    f.html = inline(m[2]);
     return `<a class="wiki-fn-content" href="#fn-${n}" id="rfn-${n}" data-fn="${n}">[${esc(label)}]</a>`;
   }
   function flushFootnotes() {

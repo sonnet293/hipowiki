@@ -101,6 +101,19 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     for (const t of ['마피아를 대상으로', '시민을 대상으로', '매우 우세', '상호작용 대상 직업', '불리', '게임시작', '능력 사용', '보이스 스킨']) assert(txt.includes(t), 'missing ' + t);
     for (const t of ['교주팀', '균형', '밤에서 낮이 될 때']) assert(!txt.includes(t), 'should be hidden ' + t);
   });
+  await test('관련 문서: 원본과 같은 표와 나무위키 링크 (예전 양식의 문서=마피아42 포함)', async () => {
+    const r = await page.evaluate(async () => {
+      const [{ parse }, { expandIncludes, BUILTIN }] = await Promise.all([import('./js/mark.js'), import('./js/templates.js')]);
+      const box = document.createElement('div');
+      box.innerHTML = parse(await expandIncludes('[include(틀:관련 문서, 제목=마피아, 강조=42, 문서=마피아42)]', async (t) => BUILTIN[t])).html;
+      const links = [...box.querySelectorAll('td a')];
+      const find = (t) => decodeURIComponent(links.find((a) => a.textContent === t).getAttribute('href'));
+      return { heads: [...box.querySelectorAll('td:first-child')].map((e) => e.textContent.trim()).join(), n: links.length,
+        home: [...box.querySelectorAll('a')].slice(0, 2).map((a) => decodeURIComponent(a.getAttribute('href'))).join(), rule: find('룰방'), hash: find('명성'), paren: find('공범1'), left: /[<>~{}|]{2}|=\//.test(box.textContent) };
+    });
+    assert(r.heads === '규칙,모드,공략,직업,업데이트,아이템,이벤트,퀘스트,시스템,커뮤니티,외부 콘텐츠,기타' && r.n === 104 && !r.left, JSON.stringify(r));
+    assert(r.home === 'https://namu.wiki/w/마피아42,https://namu.wiki/w/마피아42' && r.rule === 'https://namu.wiki/w/마피아42/룰방' && r.hash === 'https://namu.wiki/w/마피아42/기타 시스템#명성' && r.paren === 'https://namu.wiki/w/공범(웹예능)', JSON.stringify(r));
+  });
   await test('직업 목록: 펼치면 나무위키 직업 카드 + 목록에 없는 이 위키 문서', async () => {
     const fold = page.locator('.wiki-folding-title').nth(1);
     await fold.click();
@@ -109,7 +122,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     const teams = await page.$$eval('.job-team', (e) => e.map((t) => t.dataset.team + ':' + [...t.querySelectorAll('.job-card-name')].map((n) => n.textContent).join('/')));
     const count = await page.$$eval('.job-team', (e) => e.map((t) => t.dataset.team + t.querySelectorAll('a.job-card, .job-chip').length).join());
     assert(count === '중요직업6,마피아팀11,시민팀24,교주팀2,기타5', count);
-    assert(teams[1] === '마피아팀:스파이/짐승인간/마담/도둑/마녀/과학자/사기꾼/청부업자/대부/악인/예시', teams[1]);
+    assert(teams[1] === '마피아팀:스파이/짐승인간/마담/도둑/마녀/과학자/사기꾼/청부업자/대부/예시/악인', teams[1]);
     assert(teams[2].includes('연인²') && teams[2].includes('비밀결사²'), 'two marks');
     assert(await page.$eval('.job-team[data-team="마피아팀"] .job-card-name strong', (e) => e.textContent === '예시'), 'current doc bold');
     const st = await page.$eval('.job-team[data-team="시민팀"] .job-card-box', (e) => getComputedStyle(e).backgroundColor);
@@ -140,6 +153,8 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     await p2.waitForSelector('.job-card');
     const own = await p2.$$eval('a.job-card[href^="index.html"]', (e) => e.map((a) => a.textContent).join('/'));
     assert(own === '하늘/나비/가람', own);
+    const tail = await p2.$$eval('.job-team[data-team="시민팀"] .job-card-name', (e) => e.slice(-4).map((n) => n.textContent).join('/'));
+    assert(tail === '하늘/나비/가람/시민', 'citizen last: ' + tail);
     await p2.context().close();
   });
   await test('직업 정보를 먼저 써도: 다른 틀은 한 줄씩, 직업 정보는 목차 옆, 문단 제목은 그 밑', async () => {
@@ -524,6 +539,82 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     assert((await ta.inputValue()) === '', 'blank');
     await page.goto(back);
     await page.waitForSelector('.edit-area');
+  });
+  await test('나무위키에서 가져오기: .mhtml → 우리 문법, 그림 올리기, 저장', async () => {
+    // 나무위키 문서와 짜임이 같은 작은 저장본 (내용은 지어낸 것)
+    const W = 'https://namu.wiki/w/' + encodeURIComponent('시험 직업');
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const img = (n) => '<span><span><img src="https://i.namu.wiki/i/' + n + '" alt="' + n + '"></span></span>';
+    const h = (tag, n, t) => '<' + tag + '><a id="s-' + n + '" href="#toc">' + n + '.</a> <span>' + t + '</span></' + tag + '>';
+    const html = '<!DOCTYPE html><html><head><title>시험 직업 - 나무위키</title><link rel="canonical" href="' + W + '"></head><body>'
+      + '<a href="/w/' + encodeURIComponent('분류:시험 분류') + '">시험 분류</a><div id="root">'
+      + '<div style="float:right;width:500px"><div>' + img('icon.png') + '<strong><span>시험직업/Tester</span></strong></div><div>' + img('illust.png') + '</div>'
+      + '<div><div>"안녕하세요."</div><div><span>시민팀/20세/170cm</span></div></div>'
+      + '<div><span style="background-color:#0000aa"><strong>성우정보</strong></span><div>홍길동</div></div></div>'
+      + '<div><a href="#s-1">1</a>. 개요</div>'
+      + h('h2', '1', '개요') + '<div><div class="qQ1">첫 <strong>굵은</strong> <span class="zZ9">큰 글자</span> [대괄호] \'\'따옴표\'\''
+      + '<a href="' + W + '#fn-1"><span id="rfn-1"></span>[1]</a> <a href="/w/' + encodeURIComponent('문서 하나') + '">문서 하나</a> <a href="/w/' + encodeURIComponent('없는 것') + '">없는 것</a></div>'
+      + '<ul><li>목록 하나<ul><li>목록 둘</li></ul></li></ul>'
+      + '<div style="background-color:#123456;color:#ffffff">상자 <div style="display:inline-block;color:#ff0000">안쪽</div> 뒤</div></div>'
+      + h('h3', '1.1', '표') + '<div><table style="width:100%"><tr><td colspan="2" style="background-color:#abcdef">머리</td></tr><tr><td>왼쪽</td><td>' + img('flag.svg') + '오른쪽</td></tr></table>'
+      + '<iframe src="cid:frame-1@x" width="320" height="180"></iframe></div>'
+      + '<div><span><span id="fn-1"></span><a href="' + W + '#rfn-1">[1]</a> 각주 <a href="' + W + '#fn-2"><span id="rfn-2"></span>[2]</a> 내용</span><span><span id="fn-2"></span><a href="' + W + '#rfn-2">[2]</a> 각주 속 각주</span></div>'
+      + '</div></body></html>';
+    const save = (svg) => {
+      const part = (type, loc, body, id) => '------B\r\nContent-Type: ' + type + '\r\n' + (id ? 'Content-ID: <' + id + '>\r\n' : '') + 'Content-Transfer-Encoding: base64\r\nContent-Location: ' + loc + '\r\n\r\n' + body.replace(/.{76}/g, '$&\r\n') + '\r\n';
+      const b64 = (x) => Buffer.from(x).toString('base64');
+      return { name: 'test.mhtml', mimeType: 'multipart/related', buffer: Buffer.from('From: <Saved by Blink>\r\nContent-Type: multipart/related;\r\n\ttype="text/html";\r\n\tboundary="----B"\r\n\r\n'
+        + part('text/html', W, b64(html)) + part('text/css', 'https://namu.wiki/a.css', b64('.zZ9, .wiki-size-up-2 { font-size: 1.5em }\n.qQ1, .wiki-paragraph { margin: 0 }'))
+        + part('text/html', 'https://www.youtube.com/embed/abcdefghijk', b64('<p>x</p>'), 'frame-1@x')
+        + ['icon.png', 'illust.png'].map((n) => part('image/png', 'https://i.namu.wiki/i/' + n, PNG)).join('')
+        + part('image/svg+xml', 'https://i.namu.wiki/i/flag.svg', b64(svg)) + '------B--\r\n') };
+    };
+    const p2 = await newPage();
+    await p2.route((u) => u.hostname !== 'localhost', (r) => r.abort());
+    await p2.addInitScript((uid) => { if (window === top) sessionStorage.setItem('__wiki_mock_user__', JSON.stringify({ uid, email: 'admin@wiki.test' })); }, ADMIN);
+    await p2.goto(BASE + 'edit.html?w=' + encodeURIComponent('시험 직업'));
+    const open = async (file) => {
+      await p2.click('[data-testid=import-btn]');
+      await p2.setInputFiles('[data-testid=import-file]', file);
+    };
+    // 나무위키 문서가 아닌 파일
+    await open({ name: 'other.html', mimeType: 'text/html', buffer: Buffer.from('<p>다른 글</p>') });
+    await p2.waitForSelector('.import-status .bad');
+    assert(await p2.isDisabled('[data-testid=import-go]'), 'other file blocked');
+    await p2.keyboard.press('Escape');
+    await p2.waitForSelector('.import-dialog', { state: 'detached' });
+    // 못 올린 그림이 있으면 바로 넣지 않고 알림
+    await open(save('깨진 그림'));
+    await p2.waitForSelector('[data-testid=import-go]:enabled');
+    await p2.click('[data-testid=import-go]');
+    await p2.waitForSelector('[data-keep]');
+    assert((await p2.textContent('.import-status')).includes('그림 1개를 올리지 못했습니다'), 'failed image notice');
+    await p2.click('[data-cancel]');
+    assert((await p2.inputValue('.edit-area')) === '', 'cancel keeps editor');
+    // 정상
+    await open(save('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>'));
+    await p2.waitForSelector('[data-testid=import-go]:enabled');
+    const st = await p2.textContent('.import-status');
+    assert(st.includes('빠진 글 없음') && st.includes('그림 3개') && !st.includes('파일에 없는') && !st.includes('못한'), 'status ' + st);
+    await p2.screenshot({ path: path.join(OUT, 'mine-import.png') });
+    await p2.click('[data-testid=import-go]');
+    await p2.waitForSelector('.import-dialog', { state: 'detached' });
+    const v = await p2.inputValue('.edit-area');
+    for (const t of ['[[분류:시험 분류]]', '[include(틀:직업 정보', '이름=시험직업', '영문=Tester', '팀=시민팀', '정보=20세/170cm', '대사="안녕하세요."', '아이콘=mock/icon.png', '일러스트=mock/illust.png', '항목=성우정보', '[목차]', '# 개요', '## 표', '{{{+2 큰 글자}}}', '[[문서 하나]]', 'https://namu.wiki/w/없는%20것', '  * 목록 둘', 'mock/flag.png', '[youtube(abcdefghijk, width=320, height=180)]', '[각주]', 'CC BY-NC-SA 2.0 KR']) assert(v.includes(t), 'markup ' + t);
+    await p2.click('[data-testid=save-btn]');
+    await p2.waitForURL(/index\.html/);
+    await p2.waitForSelector('.wiki-content h2');
+    const r = await p2.evaluate(() => {
+      const c = document.querySelector('.wiki-content');
+      const red = [...c.querySelectorAll('div')].find((e) => !e.children.length && e.textContent.trim() === '안쪽');
+      return { text: c.textContent, big: [...c.querySelectorAll('.wiki-size-up-2')].map((e) => e.textContent).find((t) => t === '큰 글자'), red: getComputedStyle(red).color + getComputedStyle(red).display,
+        yt: c.querySelector('iframe.wiki-youtube')?.getAttribute('src'), notes: [...c.querySelectorAll('.footnote-list')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join('|') };
+    });
+    assert(r.text.includes("[대괄호] ''따옴표''") && !/\{\{\{|\}\}\}|\|\|/.test(r.text), 'escaped text');
+    assert(r.big === '큰 글자' && r.red === 'rgb(255, 0, 0)inline-block', JSON.stringify([r.big, r.red]));
+    assert(r.yt === 'https://www.youtube-nocookie.com/embed/abcdefghijk', 'youtube ' + r.yt);
+    assert(/^\[1\] 각주 ?\[2\] 내용\|\[2\] 각주 속 각주$/.test(r.notes), 'footnotes ' + r.notes);
+    await p2.context().close();
   });
   await test('이미지 안내 문구: 클릭하면 선택, 올리면 그림으로 바뀜, 문서에는 안 보임', async () => {
     const back = page.url();

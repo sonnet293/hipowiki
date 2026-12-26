@@ -12,6 +12,7 @@
 
 import { esc, docHref, headingOf, imageSrc } from './mark.js';
 import { JOB_SECTIONS, JOB_ETC, namuHref } from './jobs.js';
+import { RELATED_HOME, RELATED_TABLE } from './related.js';
 
 const LOGO = 'img/mafia42-logo.webp';
 const CLASSIC = 'img/mafia42-classic.webp';
@@ -118,16 +119,14 @@ export const BUILTIN = {
   '틀:관련 문서': `{{{#!wiki style="clear:both;margin:0 auto 15px;padding:1px;max-width:750px;width:100%;text-align:center;font-size:1.2em;border:1.3px solid #000;border-radius:5px;letter-spacing:-0.8px;background-color:@색=#c21700@"
 {{{#!wiki style="background-image:linear-gradient(to bottom, #0F0F0F, #0F0F0F 5%);border-radius:5px 5px 0px 0px;border:1px solid @색=#c21700@;padding:10px"
 {{{#!wiki style="background-color:#100503;color:#ECE8E1;padding-top:7px"
-[[파일:@로고=${LOGO}@|width=112]]
-'''[[@문서=대문@|{{{#ffffff @제목=마피아@}}}{{{@색=#c21700@ @강조=42@}}}]] {{{#ffffff @부제=관련 문서@}}}'''
+[[@문서=${RELATED_HOME}@|[[파일:@로고=${LOGO}@|width=112]]]]
+{{{+1 '''[[@문서=${RELATED_HOME}@|{{{#ffffff @제목=마피아@}}}{{{@색=#c21700@ @강조=42@}}}]] {{{#ffffff @부제=관련 문서@}}}'''}}}
 }}}
 }}}
 {{{#!wiki style="margin:3px;background:@색=#c21700@;max-width:100%;font-size:0.8em;text-align:center;color:#ffffff"
 {{{#!folding [ 펼치기 · 접기 ]
 {{{#!wiki style="margin:10px;background-color:#eeeeee;border-radius:6px;border:1px solid #fff;padding:0px 10px;text-align:center;color:#111111;word-break:keep-all"
-||<tablewidth=100%><tablebgcolor=#ffffff><tablecolor=#aaaaaa><tablebordercolor=#eeeeee><bgcolor=#000000><width=20%> '''{{{#ffffff 분류 1}}}''' ||<color=#000000> [[문서 1|{{{#000000 문서 1}}}]] | [[문서 2|{{{#000000 문서 2}}}]] | [[문서 3|{{{#000000 문서 3}}}]] ||
-||<bgcolor=#000000> '''{{{#ffffff 분류 2}}}''' ||<color=#000000> [[문서 4|{{{#000000 문서 4}}}]] | [[문서 5|{{{#000000 문서 5}}}]] ||
-||<bgcolor=#000000> '''{{{#ffffff 분류 3}}}''' ||<color=#000000> [[문서 6|{{{#000000 문서 6}}}]] · [[문서 7|{{{#000000 문서 7}}}]] · [[문서 8|{{{#000000 문서 8}}}]] ||
+${RELATED_TABLE}
 }}}
 }}}
 }}}
@@ -302,7 +301,7 @@ export function teamDocument(team, title) {
   const name = title.replace(/\s*\([^)]*\)\s*$/, '');
   const citizen = team === '시민팀';
   const strong = { 시민팀: '파란색', 교주팀: '노란색' }[team] || '붉은색';
-  return spaceBlocks(`[include(틀:관련 문서, 제목=마피아, 강조=42, 문서=마피아42)]
+  return spaceBlocks(`[include(틀:관련 문서, 제목=마피아, 강조=42)]
 [include(틀:직업 목록, 제목=마피아, 강조=42)]
 [include(틀:직업 정보
 이름=${name}
@@ -369,7 +368,7 @@ ${EXAMPLES['틀:대사']}
 
 /* 편집기의 "틀" 메뉴에서 넣는 예시 (여러 줄 틀은 예시가 있어야 쓰기 편함) */
 export const EXAMPLES = {
-  '틀:관련 문서': '[include(틀:관련 문서, 제목=마피아, 강조=42, 문서=마피아42)]',
+  '틀:관련 문서': '[include(틀:관련 문서, 제목=마피아, 강조=42)]',
   '틀:직업 목록': '[include(틀:직업 목록, 제목=마피아, 강조=42)]',
   '틀:직업 정보': `[include(틀:직업 정보
 이름=이름
@@ -804,6 +803,8 @@ export async function expandIncludes(source, getContent, depth = 0, seen = [], t
       const raw = await getContent(inc.title);
       if (raw == null) body = `[[${inc.title}]]`;
       else {
+        // 예전 양식이 넣던 문서=마피아42 는 지금 기본값(나무위키 문서)과 같은 뜻으로 봄
+        if (inc.title === '틀:관련 문서' && inc.params['문서'] === '마피아42') delete inc.params['문서'];
         // 틀의 분류는 불러온 문서에 붙이지 않음
         const filled = applyParams(raw.replace(/\[\[분류:[^\]]*\]\]\n?/g, ''), inc.params, { team });
         body = await expandIncludes(filled, getContent, depth + 1, [...seen, inc.title], inc.params['팀'] || team);
@@ -919,7 +920,7 @@ export function renderJobList(jobs, current = '') {
   const currentName = jobs.find((j) => j.title === current)?.name;
   const own = jobs.filter((j) => !KNOWN_JOBS.has(j.name))
     .sort((a, b) => (a.created || 0) - (b.created || 0) || a.name.localeCompare(b.name, 'ko'));
-  const namuCards = (s) => s.jobs.map((j) => jobCard({
+  const namuCards = (s, last) => s.jobs.filter((j) => !!j.last === last).map((j) => jobCard({
     ...j, team: j.team || s.team, href: namuHref(j.doc), title: j.doc, src: j.img, bold: j.name === currentName, ext: true,
   })).join('');
   const ownCards = (team) => own.filter((j) => j.team === team).map((j) => jobCard({
@@ -935,7 +936,8 @@ export function renderJobList(jobs, current = '') {
   const etc = JOB_ETC.jobs.map((j) => `<a class="job-chip" href="${esc(namuHref(j.doc))}" title="${esc(j.doc)}"${EXT}>${esc(j.name)}</a>`).join('');
   // 한 줄 6칸: 원본처럼 모자란 칸을 빈칸으로 채워 마지막 줄도 왼쪽부터 놓이게
   const fill = (cards) => cards + '<span class="job-card" aria-hidden="true"></span>'.repeat((6 - (cards.split('<a class="job-card"').length - 1) % 6) % 6);
-  return JOB_SECTIONS.map((s) => section(s, fill(namuCards(s) + ownCards(s.team)))).join('')
+  // 기본 직업(악인, 시민)은 직접 쓴 문서보다 뒤, 팀의 맨 끝에
+  return JOB_SECTIONS.map((s) => section(s, fill(namuCards(s, false) + ownCards(s.team) + namuCards(s, true)))).join('')
     + extra.map((team) => section({ team }, fill(ownCards(team)))).join('')
     + section(JOB_ETC, etc + ownCards(JOB_ETC.team));
 }

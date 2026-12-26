@@ -35,7 +35,7 @@ export const JOB_SECTIONS = [
       { name: '사기꾼', doc: '사기꾼(마피아42)', img: 'img/job-swindler.webp' },
       { name: '청부업자', doc: '청부업자(마피아42)', img: 'img/job-hitman.webp' },
       { name: '대부', doc: '대부(마피아42)', img: 'img/job-godfather.webp' },
-      { name: '악인', doc: '악인(마피아42)', img: 'img/job-villain.webp' },
+      { name: '악인', last: true, doc: '악인(마피아42)', img: 'img/job-villain.webp' },
     ],
   },
   {
@@ -64,7 +64,7 @@ export const JOB_SECTIONS = [
       { name: '최면술사', doc: '최면술사(마피아42)', img: 'img/job-hypnotist.webp' },
       { name: '점쟁이', doc: '점쟁이(마피아42)', img: 'img/job-fortune-teller.webp' },
       { name: '속기사', doc: '속기사(마피아42)', img: '' },
-      { name: '시민', doc: '시민(마피아42)', img: 'img/job-citizen.webp' },
+      { name: '시민', last: true, doc: '시민(마피아42)', img: 'img/job-citizen.webp' },
     ],
   },
   {

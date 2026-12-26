@@ -448,6 +448,7 @@ html.fn-modal-open, html.fn-modal-open body { overflow: hidden; }
 .wiki-image.loaded { opacity: 1; }
 .wiki-image.broken { opacity: 1; min-width: 60px; min-height: 40px; background: #eee; }
 .wiki-clearfix { clear: both; }
+.wiki-youtube { max-width: 100%; border: 0; vertical-align: middle; }
 
 /* 본문 카드 하단 안내 */
 .wiki-license {
@@ -614,6 +615,26 @@ html.fn-modal-open, html.fn-modal-open body { overflow: hidden; }
 .crop-actions { justify-content: flex-end; }
 .crop-dialog .btn { border-radius: 4px; }
 .crop-ratios .btn[aria-pressed=true] { border-color: var(--link); color: var(--link) !important; }
+
+/* 나무위키에서 가져오기 창 */
+.import-dialog {
+  width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto;
+  padding: 20px; border: 1px solid var(--card-border); border-radius: var(--radius); background: #fff; color: var(--text);
+}
+.import-dialog::backdrop { background: rgba(0, 0, 0, .5); }
+.import-dialog h2 { margin: 0 0 12px; font-size: 19.2px; }
+.import-dialog ol { margin: 0 0 16px; padding-left: 1.4em; }
+.import-dialog li { margin: 4px 0; }
+.import-dialog label { display: block; margin: 0 0 12px; font-weight: 700; }
+.import-dialog label small { display: block; font-size: 13px; font-weight: 400; color: var(--text-muted); }
+.import-dialog input[type=file] { display: block; width: 100%; margin-top: 6px; font-weight: 400; }
+.import-status { margin: 0 0 12px; font-size: 14.4px; word-break: keep-all; overflow-wrap: anywhere; }
+.import-status:empty { display: none; }
+.import-status ul { margin: 6px 0 0; padding-left: 1.4em; }
+.import-status .bad { color: #c21700; }
+.import-dialog progress { display: block; width: 100%; margin: 0 0 12px; accent-color: var(--brand1); }
+.import-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.import-dialog .btn { border-radius: 4px; }
 
 /* 문서 목록 / 역사 */
 .doc-list { columns: 3 220px; margin: 0; padding-left: 20px; }

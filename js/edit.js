@@ -6,6 +6,7 @@ import { parse, esc, docHref, sectionRange } from './mark.js';
 import { mountLayout, qs, toast, currentUser, allDocs, bindDropdown, closeAllDropdowns } from './layout.js';
 import { bindContent } from './content.js';
 import { canCrop, cropImage } from './crop.js';
+import { importNamu } from './import-dialog.js';
 import { BUILTIN, IMAGE_KEYS, IMAGE_HINT, expandIncludes, applyParams, contentFetcher, templateSnippet, fillJobLists, arrangeInfobox, docTeam, teamDocument } from './templates.js';
 
 mountLayout({ sidebar: false });
@@ -83,6 +84,8 @@ function render(user) {
       <button class="btn team-citizen" type="button" data-team="시민팀">시민팀 문서</button>
       <button class="btn team-cult" type="button" data-team="교주팀">교주팀 문서</button>
       <button class="btn" type="button" data-team="">빈 문서</button></div>` : '';
+  // 문단 편집에서는 문서 전체를 바꿀 수 없으므로 빼 둠
+  const importBtn = can && !section && !title.startsWith('틀:') ? '<button class="tool-btn" type="button" data-testid="import-btn" title="저장한 나무위키 문서를 우리 문법으로 바꿔 넣기">' + icons.book + '<span>나무위키에서 가져오기</span></button>' : '';
 
   main.innerHTML = head + notice + starter + `
     <div class="edit-tabs" role="tablist">
@@ -92,7 +95,7 @@ function render(user) {
     ${can ? `<div class="edit-toolbar">${TOOLS.map((t) => (t[0] === 'sep' ? '<span class="tool-sep"></span>' : t[0] === 'color' ? colorTool() : t[0] === 'link' ? linkTool() : `<button class="tool-btn" type="button" data-tool="${t[0]}" title="${t[1]}">${icons[t[0]]}${t[0] === 'image' ? '<span>이미지</span>' : ''}</button>`)).join('')}
       <span class="tool-sep"></span>
       <div class="dropdown tool-dd"><button class="tool-btn" type="button" data-toggle aria-expanded="false" title="틀 넣기" data-testid="tpl-btn">${icons.file}<span>틀</span>${icons.caret}</button>
-        <div class="dropdown-menu tpl-menu"></div></div>
+        <div class="dropdown-menu tpl-menu"></div></div>${importBtn}
       <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden multiple data-testid="file-input"></div>
       <div class="upload-progress" hidden><div></div></div>` : ''}
     <textarea class="edit-area" spellcheck="false" ${can ? '' : 'readonly'} data-testid="editor" placeholder="${can ? '여기에 문서 내용을 입력하세요. 이미지는 끌어다 놓거나 붙여넣어도 올라갑니다.' : ''}"></textarea>
@@ -361,6 +364,16 @@ async function uploadFiles(ta, files) {
   }
 }
 
+/** 저장한 나무위키 문서를 가져와 편집창을 채움 (저장은 직접 누름) */
+async function openImport(ta) {
+  const text = await importNamu({ hasText: !!ta.value.trim() });
+  if (!text) return;
+  ta.value = text;
+  ta.dispatchEvent(new Event('input'));
+  main.querySelector('[data-tab=preview]').click();
+  toast('가져왔습니다. 미리보기를 확인한 뒤 저장을 눌러 주세요.', 5000);
+}
+
 function bindEditor(ta) {
   ta.addEventListener('input', () => (dirty = true));
   ta.addEventListener('keydown', (e) => {
@@ -376,6 +389,7 @@ function bindEditor(ta) {
     const t = TOOLS.find((x) => x[0] === b.dataset.tool);
     b.onclick = () => (t[0] === 'image' ? fileInput.click() : insert(ta, t[2], t[3], t[4]));
   });
+  main.querySelector('[data-testid=import-btn]')?.addEventListener('click', () => openImport(ta));
   bindTemplateMenu(ta);
   bindColorMenu(ta);
   bindLinkMenu(ta);
@@ -402,7 +416,8 @@ function bindEditor(ta) {
     }
     if (!content.trim()) return toast('내용을 입력하세요.');
     if (doc && !doc._deleted && content === fullSource) return toast('변경된 내용이 없습니다.');
-    if (content.length > 900000) return toast('문서가 너무 깁니다. (최대 약 90만 자)');
+    // Firestore 문서 하나는 1MB 까지 (한글은 한 글자에 3바이트)
+    if (content.length > 900000 || new Blob([content]).size > 1000000) return toast('문서가 너무 깁니다. (한글 약 33만 자, 1MB까지)');
     btn.disabled = true;
     btn.textContent = '저장 중…';
     try {
