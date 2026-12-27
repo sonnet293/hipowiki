@@ -329,10 +329,10 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
         inline: opt('1순위\n' + A + ' 가 | 팀\n나 ' + B + ' | 공용'),
         tail: opt('1순위\n가 | 강조' + A + '\n' + B),
         noLabel: opt(A + ' 가\n' + B + ' 나'),
-        tgt1: tgt(A + '\n직업1\n직업2'), tgt2: tgt('직업1\n직업2\n' + A + B), tgt3: tgt(A + ' 군인 · ' + B + ' 연인'),
+        tgt1: tgt(A + '\n직업1\n직업2'), tgt2: tgt('직업1\n직업2\n' + A + B), tgt3: tgt(A + ' 군인 · ' + B + ' 연인'), tgt4: tgt('https://example.com/a.webp 영매'),
       };
     }, [A, B]);
-    const want = { afterKey: '1순위>a:가,-:나 2순위>-:다', labelEnd: '1순위>a:가,-:나', many: '1순위>a:가,b:나', above: '1순위>a:가,b:나', under: '1순위>a:가,b:나', inline: '1순위>a:가,b:나', tail: '1순위>a:가,b:', noLabel: '>a:가,b:나', tgt1: 'a:직업1,-:직업2', tgt2: 'a:직업1,b:직업2', tgt3: 'a:군인,b:연인' };
+    const want = { afterKey: '1순위>a:가,-:나 2순위>-:다', labelEnd: '1순위>a:가,-:나', many: '1순위>a:가,b:나', above: '1순위>a:가,b:나', under: '1순위>a:가,b:나', inline: '1순위>a:가,b:나', tail: '1순위>a:가,b:', noLabel: '>a:가,b:나', tgt1: 'a:직업1,-:직업2', tgt2: 'a:직업1,b:직업2', tgt3: 'a:군인,b:연인', tgt4: 'a:영매' };
     for (const k in want) assert(r[k] === want[k], `${k}: ${r[k]} (기대: ${want[k]})`);
   });
   await test('특수 기능 드롭다운 열기/닫기(Esc) 애니메이션', async () => {
@@ -634,11 +634,17 @@ const assert = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed');
     await click(H + ' 옵션 이름 | 강조');
     await up('o1.png', 'o2.png', 'o3.png');
     assert((await val()).includes('1순위\n[[파일:mock/o1.png]] 옵션 이름 | 강조\n[[파일:mock/o2.png]] 옵션 이름 | 공용\n----\n2순위\n[[파일:mock/o3.png]] 옵션 이름 | 팀\n' + H + ' 옵션 이름 | 공용'), 'multi upload fills hints');
+    // 상성: 다섯 단계 모두 "상호작용 대상 직업" 줄에 그림을 올릴 수 있음
+    await click(H + ' 직업1');
+    await up('t1.png', 't2.png', 't3.png', 't4.png', 't5.png', 't6.png');
+    for (const [i, k] of ['매우 우세', '', '우세', '균형', '불리', '매우 불리'].entries()) assert((await val()).includes(`${k ? `\n${k} 대상=` : ''}\n[[파일:mock/t${i + 1}.png]] 직업${i + 1}\n`), 'target ' + (i + 1));
     // 문구가 없는 곳을 클릭하면 선택하지 않음
     assert((await ta.evaluate((t) => { const at = t.value.indexOf('영문=Name') + 4; t.setSelectionRange(at, at); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); return t.selectionEnd - t.selectionStart; })) === 0, 'no selection elsewhere');
     await page.click('[data-testid=preview-tab]');
     await page.waitForFunction(() => document.querySelector('.edit-preview').textContent.includes('추천조합'), null, { timeout: 5000 });
     assert(!(await page.textContent('.edit-preview')).includes('이미지 삽입'), 'hint hidden in preview');
+    const rows = await page.$$eval('.edit-preview div[style*="flex-wrap"]', (els) => els.map((x) => [...x.children].map((t) => (t.querySelector('img') ? '그림:' : '') + t.textContent.trim()).join('/')).join(' '));
+    assert(rows === '그림:직업1/그림:직업2 그림:직업3 그림:직업4 그림:직업5 그림:직업6', 'target rows ' + rows);
     assert(await page.$$eval('.edit-preview img', (e) => e.every((i) => !decodeURIComponent(i.src).includes('여기를'))), 'no broken hint image');
     await page.click('[data-tab=raw]');
     await ta.evaluate((t) => { t.scrollTop = 0; });
