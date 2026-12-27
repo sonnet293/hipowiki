@@ -7,7 +7,9 @@ export const FRONT_PAGE = '대문';
 // Firebase 콘솔 > Authentication > Users 의 "사용자 UID" 값을 복사해 넣으세요.
 // firestore.rules, supabase/setup.sql 의 UID와 똑같이 맞춰야 합니다.
 export const ADMIN_UIDS = [
-  'UE9UmNcWGYbgr11uSTi4S4uPCi82',
+  'UdZHgIDFFLUHE3BWJF2UaLDtYjt1',
+  'KXNEKq7Nxja5eY9ytMd4l2L9sOl1',
+  'rwuS3KQwZ1ZUbT1rG7ZQUHPnC9o1',
 ];
 
 // 이미지를 저장할 Supabase Storage 버킷 이름 (supabase/setup.sql 참고)

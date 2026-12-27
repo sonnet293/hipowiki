@@ -32,7 +32,11 @@ as $$
   select coalesce(
        auth.jwt() ->> 'iss' = 'https://securetoken.google.com/wiki-22437'
    and auth.jwt() ->> 'aud' = 'wiki-22437'
-   and auth.jwt() ->> 'sub' = any (array['UE9UmNcWGYbgr11uSTi4S4uPCi82']),
+   and auth.jwt() ->> 'sub' = any (array[
+       'UdZHgIDFFLUHE3BWJF2UaLDtYjt1',
+       'KXNEKq7Nxja5eY9ytMd4l2L9sOl1',
+       'rwuS3KQwZ1ZUbT1rG7ZQUHPnC9o1'
+     ]),
   false);
 $$;
 

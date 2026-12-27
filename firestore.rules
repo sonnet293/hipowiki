@@ -12,7 +12,11 @@ service cloud.firestore {
     // 로그인했고, 관리자 UID 목록에 있는 계정인가
     function isAdmin() {
       return request.auth != null
-        && request.auth.uid in ['UE9UmNcWGYbgr11uSTi4S4uPCi82'];
+        && request.auth.uid in [
+          'UdZHgIDFFLUHE3BWJF2UaLDtYjt1',
+          'KXNEKq7Nxja5eY9ytMd4l2L9sOl1',
+          'rwuS3KQwZ1ZUbT1rG7ZQUHPnC9o1'
+        ];
     }
 
     // 저장하려는 문서의 필드가 정해진 모양인가 (다른 필드 금지, 타입·길이 확인, 작성자·시각 위조 방지)
